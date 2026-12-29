@@ -12,11 +12,12 @@ struct FootageEstimate: Decodable, Equatable {
         let mediaId: String
         let stretches: Int
     }
+    let provider: String
     let screencasts: Int
     let seconds: Double
     let stretches: Int
-    let costUsd: Double
-    let timeS: Double
+    let costUsd: Double?
+    let timeS: Double?
     let files: [File]
 
     func narrowed(to mediaIDs: [String]) -> FootageEstimate {
@@ -24,8 +25,8 @@ struct FootageEstimate: Decodable, Equatable {
         let selected = files.filter { ids.contains($0.mediaId) }
         let count = selected.reduce(0) { $0 + $1.stretches }
         let share = stretches > 0 ? Double(count) / Double(stretches) : 0
-        return FootageEstimate(screencasts: selected.count, seconds: seconds * share, stretches: count,
-                               costUsd: costUsd * share, timeS: timeS * share, files: selected)
+        return FootageEstimate(provider: provider, screencasts: selected.count, seconds: seconds * share, stretches: count,
+                               costUsd: costUsd.map { $0 * share }, timeS: timeS.map { $0 * share }, files: selected)
     }
 }
 
@@ -35,7 +36,7 @@ struct FootageProgress: Decodable {
     let durationS: Double
     let stretchesDone: Int
     let stretchesTotal: Int
-    let costUsd: Double
+    let costUsd: Double?
 }
 
 struct FootageMapResult: Decodable {
@@ -45,7 +46,7 @@ struct FootageMapResult: Decodable {
     }
     let files: [File]
     let error: String?
-    let costUsd: Double
+    let costUsd: Double?
     let elapsedS: Double
 }
 
@@ -53,17 +54,16 @@ struct FootageRun: Equatable {
     let mediaIDs: Set<String>
     var total: Int
     var done = 0
-    var costUsd = 0.0
+    var costUsd: Double?
     var startedAt: Date?
 
     var title: String {
         startedAt == nil ? "Waiting for the editor to be free…" : "Mapping footage: \(done) of \(total) parts"
     }
-    var saved: String { "\(done) of \(total) parts are saved (\(FootageText.cost(costUsd)))" }
+    var saved: String { "\(done) of \(total) parts are saved" + (costUsd.map { " (\(FootageText.cost($0)))" } ?? "") }
 }
 
 enum FootageText {
-    static let model = "Claude Haiku 5.5"
     static let nothingToMap = "Nothing to map: every switched-on screencast is mapped, missing or changed on disk."
 
     static func cost(_ usd: Double) -> String { String(format: "$%.2f", usd) }
@@ -80,10 +80,15 @@ enum FootageText {
 
     static func screencasts(_ count: Int) -> String { "\(count) screencast\(count == 1 ? "" : "s")" }
 
-    static func question(_ estimate: FootageEstimate) -> String { "Map \(screencasts(estimate.screencasts)) with \(model)?" }
+    static func question(_ estimate: FootageEstimate) -> String {
+        "Map \(screencasts(estimate.screencasts)) with \(estimate.provider == "codex" ? "GPT-6.1 Terra" : "Claude Haiku 5.5")?"
+    }
 
     static func detail(_ estimate: FootageEstimate) -> String {
-        "The AI watches \(minutes(estimate.seconds)) of footage once: about \(cost(estimate.costUsd)) and \(minutes(estimate.timeS)). "
+        var price = ". It counts toward your Codex plan."
+        if let usd = estimate.costUsd, let time = estimate.timeS { price = ": about \(cost(usd)) and \(minutes(time))." }
+        return "The AI watches \(minutes(estimate.seconds)) of footage once\(price) "
+            + "One frame every two seconds goes to \(estimate.provider == "codex" ? "OpenAI" : "Anthropic"). "
             + "Editing waits until it is done. You can cancel and continue later."
     }
 }
@@ -112,14 +117,14 @@ extension AppModel {
     }
 
     nonisolated static func footageMapParams(provider: String, executable: String) -> [String: Any] {
-        provider == "claude" && !executable.isEmpty ? ["executable": executable] : [:]
+        executable.isEmpty ? ["provider": provider] : ["provider": provider, "executable": executable]
     }
 
     func askMapFootage() {
         guard let engine, footageMapBlocker == nil, footageQuestion == nil else { return }
         Task {
             do {
-                let estimate = try await engine.call("footage.estimate", as: FootageEstimate.self)
+                let estimate = try await engine.call("footage.estimate", ["provider": AppSettings.shared.aiProvider], as: FootageEstimate.self)
                 guard self.engine === engine, footageMapBlocker == nil else { return }
                 if estimate.screencasts == 0 {
                     errorMessage = FootageText.nothingToMap
@@ -139,7 +144,8 @@ extension AppModel {
         guard let engine else { return "Wait for the current task to finish." }
         errorMessage = nil
         footageOutcome = nil
-        footageRun = FootageRun(mediaIDs: Set(estimate.files.map(\.mediaId)), total: estimate.stretches)
+        footageRun = FootageRun(mediaIDs: Set(estimate.files.map(\.mediaId)), total: estimate.stretches,
+                                costUsd: estimate.costUsd.map { _ in 0 })
         footageMapWait = Task {
             defer {
                 if self.engine === engine {
@@ -153,7 +159,8 @@ extension AppModel {
             footageMapWait = nil
             footageRun?.startedAt = Date()
             let settings = AppSettings.shared
-            var params = Self.footageMapParams(provider: settings.aiProvider, executable: settings.aiExecutable)
+            var params = Self.footageMapParams(provider: estimate.provider,
+                                               executable: settings.aiProvider == estimate.provider ? settings.aiExecutable : "")
             params["media_ids"] = estimate.files.map(\.mediaId)
             params["stretches"] = estimate.stretches
             var result: FootageMapResult?
@@ -174,7 +181,8 @@ extension AppModel {
                     let mapped = result.files.filter { run.mediaIDs.contains($0.mediaId) && $0.state == "mapped" }.count
                     footageOutcome = ChatJobOutcome(ok: true, text: "Footage mapped")
                     toast = Toast(kind: .success, title: "Footage mapped",
-                                  detail: "\(FootageText.screencasts(mapped)), \(FootageText.took(result.elapsedS)), \(FootageText.cost(result.costUsd))",
+                                  detail: ([FootageText.screencasts(mapped), FootageText.took(result.elapsedS)]
+                                      + (result.costUsd.map { [FootageText.cost($0)] } ?? [])).joined(separator: ", "),
                                   sticky: true)
                 }
             } else if (failure as? RpcError)?.code == -32004 {

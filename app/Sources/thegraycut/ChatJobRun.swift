@@ -135,7 +135,7 @@ extension AppModel {
                 return
             }
             do {
-                let estimate = try await engine.call("footage.estimate", as: FootageEstimate.self).narrowed(to: job.mediaIds)
+                let estimate = try await engine.call("footage.estimate", ["provider": AppSettings.shared.aiProvider], as: FootageEstimate.self).narrowed(to: job.mediaIds)
                 guard self.engine === engine, chat.currentID == chatID, chatJobAvailable(message) else { return }
                 refusal = chatFootageMapBlocker(job)
                     ?? (estimate.stretches == 0 ? FootageText.nothingToMap : startFootageMap(estimate))

@@ -17,7 +17,7 @@ from .broll_media import _finite, source_problem
 from .cancel import Cancelled
 from .store import atomic_write
 
-PROVIDER, MODEL, EFFORT = 'claude', 'claude-haiku-5-5', 'low'
+MODEL, CODEX_MODEL, EFFORT = 'claude-haiku-5-5', 'gpt-6.1-terra', 'low'
 EVERY_S, STRETCH_S, WIDTH, VERSION = 2.0, 120.0, 1280, 1
 PARALLEL, TIMEOUT_S = 6, 600
 TOLERANCE_S, MAX_TEXT_CHARS = 0.05, 300
@@ -41,6 +41,7 @@ TOOLS = [
 
 
 def map_path(project, asset):
+    # Codex maps share this key, so switching providers never pays twice.
     identity = {'sha256': asset.sha256, 'model': MODEL, 'every_s': EVERY_S, 'version': VERSION}
     key = hashlib.sha256(json.dumps(identity, sort_keys=True).encode()).hexdigest()
     return Path(project) / 'cache' / 'footage-map' / f'{key}.json', identity
@@ -221,7 +222,8 @@ def _jobs(project, entries):
     return jobs, errors
 
 
-def estimate(project, entries):
+def estimate(project, entries, provider='claude'):
+    usd_per_s = None if provider == 'codex' else USD_PER_S
     off = _switched_off(project)
     jobs, _ = _jobs(project, [entry for entry in entries if entry.role == 'screencast' and entry.id not in off])
     files = []
@@ -229,10 +231,11 @@ def estimate(project, entries):
         if todo:
             seconds = sum(hi - lo for lo, hi in todo)
             files.append({'media_id': entry.id, 'seconds': seconds, 'stretches': len(todo),
-                          'cost_usd': seconds * USD_PER_S})
+                          'cost_usd': usd_per_s and seconds * usd_per_s})
     seconds = sum(item['seconds'] for item in files)
-    return {'screencasts': len(files), 'seconds': seconds, 'stretches': sum(item['stretches'] for item in files),
-            'cost_usd': seconds * USD_PER_S, 'time_s': max(MIN_WALL_S, seconds * WALL_PER_S) if files else 0,
+    return {'provider': provider, 'screencasts': len(files), 'seconds': seconds, 'stretches': sum(item['stretches'] for item in files),
+            'cost_usd': usd_per_s and seconds * usd_per_s,
+            'time_s': None if provider == 'codex' else max(MIN_WALL_S, seconds * WALL_PER_S) if files else 0,
             'files': files}
 
 
@@ -241,7 +244,7 @@ def _fingerprint(entry):
     return stat.st_size, stat.st_mtime
 
 
-def _watch(asset, lo, hi, cancel, executable):
+def _watch(asset, lo, hi, cancel, executable, provider, model):
     count = math.ceil((hi - lo) / EVERY_S)
     shown, logs = set(), []
     with tempfile.TemporaryDirectory(prefix='graycut-footage-') as directory:
@@ -268,13 +271,14 @@ def _watch(asset, lo, hi, cancel, executable):
                 reply, content = {'valid': not errors, 'errors': errors}, []
             return {'content': [{'type': 'text', 'text': json.dumps(reply)}, *content]}
 
-        result = run_provider(PROVIDER, PROMPT.format(lo=lo, hi=hi), TOOLS, call, model=MODEL,
+        result = run_provider(provider, PROMPT.format(lo=lo, hi=hi), TOOLS, call, model=model,
                               executable=executable, effort=EFFORT, timeout=TIMEOUT_S, cancel=cancel)
     return (logs[-1] if logs else None), float(result.get('total_cost_usd') or 0)
 
 
-def map_footage(project, entries, cancel, progress=lambda event: None, executable=None, most=None):
-    started = time.monotonic()
+def map_footage(project, entries, cancel, progress=lambda event: None, executable=None, most=None,
+                provider='claude'):
+    started, model = time.monotonic(), CODEX_MODEL if provider == 'codex' else MODEL
     entries = [entry for entry in entries if entry.role == 'screencast']
     off = _switched_off(project)
     jobs, errors = _jobs(project, [entry for entry in entries if entry.id not in off])
@@ -284,13 +288,16 @@ def map_footage(project, entries, cancel, progress=lambda event: None, executabl
     if most is not None and total > most:
         run['error'], jobs = 'The footage changed after the cost question was shown', []
 
+    def spent():
+        return None if provider == 'codex' else run['cost_usd']
+
     def work(entry, lo, hi):
         try:
             with lock:
                 if run['error'] or cancel.cancelled() or entry.id in _switched_off(project):
                     return
                 run['sessions'] += 1
-            tiled, cost = _watch(entry.asset, lo, hi, cancel, executable)
+            tiled, cost = _watch(entry.asset, lo, hi, cancel, executable, provider, model)
             with lock:
                 run['cost_usd'] += cost
                 if tiled is None:
@@ -299,14 +306,14 @@ def map_footage(project, entries, cancel, progress=lambda event: None, executabl
                     raise ValueError(CHANGED)
                 path, identity = map_path(project, entry.asset)
                 stretches = sorted([*(stretch for stretch in read_map(project, entry.asset) if stretch['start_s'] != lo),
-                                    {'start_s': lo, 'end_s': hi, 'cost_usd': cost, 'entries': tiled}],
+                                    {'start_s': lo, 'end_s': hi, 'cost_usd': cost, 'model': model, 'entries': tiled}],
                                    key=lambda stretch: stretch['start_s'])
                 cancel.commit(lambda: atomic_write(path, {'identity': identity, 'duration_s': entry.asset.duration_s,
                                                           'stretches': stretches}))
                 run['done'] += 1
                 progress({'media_id': entry.id, 'duration_s': entry.asset.duration_s,
                           'done_s': sum(stretch['end_s'] - stretch['start_s'] for stretch in stretches),
-                          'stretches_done': run['done'], 'stretches_total': total, 'cost_usd': run['cost_usd']})
+                          'stretches_done': run['done'], 'stretches_total': total, 'cost_usd': spent()})
         except Cancelled:
             return
         except Exception as exc:
@@ -329,5 +336,5 @@ def map_footage(project, entries, cancel, progress=lambda event: None, executabl
         if error is None and state['state'] != 'mapped' and run['error']:
             error = f"Stopped after another screencast failed: {run['error']}"
         files.append({'media_id': entry.id, **state, 'duration_s': entry.asset.duration_s, 'error': error})
-    return {'files': files, 'error': run['error'], 'sessions': run['sessions'], 'cost_usd': run['cost_usd'],
+    return {'files': files, 'error': run['error'], 'sessions': run['sessions'], 'cost_usd': spent(),
             'elapsed_s': time.monotonic() - started}

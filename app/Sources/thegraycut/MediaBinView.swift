@@ -255,7 +255,7 @@ struct MediaBinView: View {
             .help("More").accessibilityLabel("Motion graphics actions")
         case "screencast":
             action("text.viewfinder", "Map footage",
-                   help: model.footageMapBlocker ?? "Let the AI watch every switched-on screencast once and save a map of what is on screen. Shows the cost and time first.",
+                   help: model.footageMapBlocker ?? "Let the AI watch every switched-on screencast once and save a map of what is on screen. Asks before it starts.",
                    disabled: model.footageMapBlocker != nil) { model.askMapFootage() }
             action("plus", "Add screencasts", disabled: !model.canEditTimeline) { model.chooseProjectMedia(role: key) }
         default:
@@ -354,7 +354,7 @@ struct MediaBinView: View {
             Text(run.title).font(.system(size: 12.5, weight: .semibold)).lineLimit(2)
             if let startedAt = run.startedAt {
                 TimelineView(.periodic(from: .now, by: 1)) { context in
-                    Text("\(FootageText.cost(run.costUsd)) · \(AppModel.clock(context.date.timeIntervalSince(startedAt))) elapsed")
+                    Text((run.costUsd.map { "\(FootageText.cost($0)) · " } ?? "") + "\(AppModel.clock(context.date.timeIntervalSince(startedAt))) elapsed")
                         .font(.system(size: 11)).foregroundColor(GC.muted).lineLimit(1)
                 }
                 ProgressView(value: Double(min(run.done, run.total)), total: Double(max(1, run.total))).tint(GC.accent)

@@ -37,8 +37,8 @@ The [guide](docs/guide.md) explains each part in detail.
 - [Claude Code](https://code.claude.com/docs) or [Codex](https://developers.openai.com/codex),
   installed and signed in
 
-You pick Claude or Codex in Settings. One optional button, **Map footage**, always uses
-Claude. The basic cut from a script and local transcription work without either.
+You pick Claude or Codex in Settings. The basic cut from a script and local transcription
+work without either.
 
 ## Run it
 

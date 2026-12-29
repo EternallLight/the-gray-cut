@@ -2203,7 +2203,7 @@ class Server:
 
     def m_footage_estimate(self, p):
         from .footage_map import estimate
-        return estimate(self._need_session().project, self._visible_media().values())
+        return estimate(self._need_session().project, self._visible_media().values(), p.get('provider', 'claude'))
 
     def m_footage_read(self, p):
         from .broll_media import source_problem
@@ -2227,9 +2227,11 @@ class Server:
 
     def _map_footage(self, p):
         from .footage_map import map_footage
-        session, executable = self._need_session(), p.get('executable')
+        session, executable, provider = self._need_session(), p.get('executable'), p.get('provider', 'claude')
+        if provider not in ('claude', 'codex'):
+            raise RpcError(INVALID_PARAMS, 'provider must be claude or codex')
         if executable is not None and (not isinstance(executable, str) or not executable):
-            raise RpcError(INVALID_PARAMS, 'executable must be the path of the claude tool')
+            raise RpcError(INVALID_PARAMS, 'executable must be the path of the claude or codex tool')
         ids, most = p.get('media_ids'), p.get('stretches')
         if ids is not None and (not isinstance(ids, list) or not all(isinstance(media_id, str) for media_id in ids)):
             raise RpcError(INVALID_PARAMS, 'media_ids must be a list of media ids')
@@ -2237,7 +2239,7 @@ class Server:
             raise RpcError(INVALID_PARAMS, 'stretches must be a whole number')
         entries = [entry for entry in self._visible_media().values() if ids is None or entry.id in ids]
         return map_footage(session.project, entries, self._cancel,
-                           lambda event: self._notify('footage.progress', event), executable, most)
+                           lambda event: self._notify('footage.progress', event), executable, most, provider)
 
     def _visible_media(self, media=None):
         media = self._active_media()[0] if media is None else media

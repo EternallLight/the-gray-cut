@@ -359,7 +359,7 @@ func runChatsStateSelfCheck() async -> Bool {
     check("a zoom run with only failed sections records failure",
           ChatJobOutcome.coverage(failedCoverage, title: "0 zooms and highlights added") ==
               ChatJobOutcome(ok: false, text: "1 section failed: The AI timed out."))
-    let estimate = FootageEstimate(screencasts: 2, seconds: 80, stretches: 8, costUsd: 8, timeS: 80,
+    let estimate = FootageEstimate(provider: "claude", screencasts: 2, seconds: 80, stretches: 8, costUsd: 8, timeS: 80,
                                    files: [.init(mediaId: "first", stretches: 3), .init(mediaId: "second", stretches: 5)])
     let narrowed = estimate.narrowed(to: ["second"])
     check("mapping only the offered files narrows the stretch cap",

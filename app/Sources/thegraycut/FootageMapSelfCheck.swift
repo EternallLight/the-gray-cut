@@ -40,19 +40,23 @@ func runFootageMapSelfCheck() -> Bool {
         try expect(["mapped", "partial", "none"].map { FootageMapState(state: $0, doneS: 0).label } == ["Mapped", "Partly mapped", "Not mapped"],
                    "the map state labels are wrong")
 
-        let whole = FootageEstimate(screencasts: 4, seconds: 2829.1, stretches: 25, costUsd: 0.3819, timeS: 342.3, files: [])
+        let whole = FootageEstimate(provider: "claude", screencasts: 4, seconds: 2829.1, stretches: 25, costUsd: 0.3819, timeS: 342.3, files: [])
         try expect(FootageText.question(whole) == "Map 4 screencasts with Claude Haiku 5.5?", "question: \(FootageText.question(whole))")
-        try expect(FootageText.detail(whole) == "The AI watches 47 minutes of footage once: about $0.38 and 6 minutes. Editing waits until it is done. You can cancel and continue later.",
+        try expect(FootageText.detail(whole) == "The AI watches 47 minutes of footage once: about $0.38 and 6 minutes. One frame every two seconds goes to Anthropic. Editing waits until it is done. You can cancel and continue later.",
                    "question text: \(FootageText.detail(whole))")
-        let one = FootageEstimate(screencasts: 1, seconds: 20, stretches: 1, costUsd: 0.0027, timeS: 90, files: [])
+        let one = FootageEstimate(provider: "claude", screencasts: 1, seconds: 20, stretches: 1, costUsd: 0.0027, timeS: 90, files: [])
         try expect(FootageText.question(one) == "Map 1 screencast with Claude Haiku 5.5?"
                    && FootageText.detail(one).hasPrefix("The AI watches 1 minute of footage once: about $0.00 and 2 minutes."),
                    "one short file: \(FootageText.question(one)) \(FootageText.detail(one))")
+        let codex = FootageEstimate(provider: "codex", screencasts: 4, seconds: 2829.1, stretches: 25, costUsd: nil, timeS: nil, files: [])
+        try expect(FootageText.question(codex) == "Map 4 screencasts with GPT-6.1 Terra?"
+                   && FootageText.detail(codex) == "The AI watches 47 minutes of footage once. It counts toward your Codex plan. One frame every two seconds goes to OpenAI. Editing waits until it is done. You can cancel and continue later.",
+                   "Codex question: \(FootageText.question(codex)) \(FootageText.detail(codex))")
         try expect(FootageText.took(340.4) == "5 min 40 s" && FootageText.took(48.2) == "48 s", "elapsed time text is wrong")
-        try expect(AppModel.footageMapParams(provider: "claude", executable: "/opt/claude")["executable"] as? String == "/opt/claude"
-                   && AppModel.footageMapParams(provider: "codex", executable: "/opt/codex").isEmpty
-                   && AppModel.footageMapParams(provider: "claude", executable: "").isEmpty,
-                   "the tool path is sent for the wrong provider")
+        try expect(AppModel.footageMapParams(provider: "claude", executable: "/opt/claude")as? [String: String] == ["provider": "claude", "executable": "/opt/claude"]
+                   && AppModel.footageMapParams(provider: "codex", executable: "/opt/codex") as? [String: String] == ["provider": "codex", "executable": "/opt/codex"]
+                   && AppModel.footageMapParams(provider: "claude", executable: "") as? [String: String] == ["provider": "claude"],
+                   "the provider or its tool path is not sent")
         try expect(EngineClient.asyncMethods.contains("footage.map"), "footage.map is not counted as a running operation")
 
         let mp4 = root.appendingPathComponent("render.mp4")
@@ -90,7 +94,7 @@ func runFootageMapSelfCheck() -> Bool {
         try expect(model.footageMapBlocker == "Wait for the current task to finish.", "Map footage is offered while a file change waits")
         model.brollMutationCount = 0
 
-        stub.estimate = #"{"screencasts": 2, "seconds": 120, "stretches": 3, "cost_usd": 0.0162, "time_s": 90, "files": [{"media_id": "a", "seconds": 60, "stretches": 2, "cost_usd": 0.0081}, {"media_id": "d", "seconds": 60, "stretches": 1, "cost_usd": 0.0081}]}"#
+        stub.estimate = #"{"provider": "claude", "screencasts": 2, "seconds": 120, "stretches": 3, "cost_usd": 0.0162, "time_s": 90, "files": [{"media_id": "a", "seconds": 60, "stretches": 2, "cost_usd": 0.0081}, {"media_id": "d", "seconds": 60, "stretches": 1, "cost_usd": 0.0081}]}"#
         model.askMapFootage()
         try wait("the estimate") { model.footageQuestion != nil }
         try expect(stub.calls == ["footage.estimate"] && model.footageQuestion?.stretches == 3 && !model.footageMapping,
@@ -123,7 +127,7 @@ func runFootageMapSelfCheck() -> Bool {
         stub.release?.resume()
         stub.release = nil
         let settings = AppSettings.shared
-        let sent = AppModel.footageMapParams(provider: settings.aiProvider, executable: settings.aiExecutable)["executable"] as? String ?? "-"
+        let sent = settings.aiProvider == "claude" && !settings.aiExecutable.isEmpty ? settings.aiExecutable : "-"
         try wait("footage.map after the transcription") { stub.calls.last == "footage.map \(sent)" }
         try wait("the progress events") { model.footageRun?.done == 2 }
         try expect(model.footageRun?.title == "Mapping footage: 2 of 3 parts" && model.footageRun?.costUsd == 0.0349
@@ -175,7 +179,7 @@ func runFootageMapSelfCheck() -> Bool {
         stub.after = [mappedScreencast("a", "mapped", done: 60), mappedScreencast("b", nil, enabled: false),
                       mappedScreencast("c", "mapped", done: 60), mappedScreencast("d", "mapped", done: 60)]
         stub.result = #"{"files": [{"media_id": "a", "state": "mapped", "done_s": 60, "duration_s": 60, "error": null}, {"media_id": "b", "state": "off", "done_s": 0, "duration_s": 60, "error": null}, {"media_id": "c", "state": "mapped", "done_s": 60, "duration_s": 60, "error": null}, {"media_id": "d", "state": "mapped", "done_s": 60, "duration_s": 60, "error": null}], "error": null, "sessions": 1, "cost_usd": 0.012, "elapsed_s": 61.2}"#
-        let rest = FootageEstimate(screencasts: 1, seconds: 30, stretches: 1, costUsd: 0.004, timeS: 90, files: [.init(mediaId: "a", stretches: 1)])
+        let rest = FootageEstimate(provider: "claude", screencasts: 1, seconds: 30, stretches: 1, costUsd: 0.004, timeS: 90, files: [.init(mediaId: "a", stretches: 1)])
         model.startFootageMap(rest)
         try wait("the finished run") { !model.footageMapping && model.toast?.title == "Footage mapped" }
         try expect(model.toast?.kind == .success && model.toast?.sticky == true && model.toast?.detail == "1 screencast, 1 min 1 s, $0.01",
@@ -194,12 +198,21 @@ func runFootageMapSelfCheck() -> Bool {
         stub.after = [mappedScreencast("a", "partial", done: 30)] + stub.rows.dropFirst()
         stub.progress = [#"{"method": "footage.progress", "params": {"media_id": "a", "done_s": 30, "duration_s": 60, "stretches_done": 1, "stretches_total": 2, "cost_usd": 0.021}}"#]
         stub.result = #"{"files": [{"media_id": "a", "state": "partial", "done_s": 30, "duration_s": 60, "error": "You've hit your usage limit."}], "error": "You've hit your usage limit.", "sessions": 2, "cost_usd": 0.021, "elapsed_s": 40}"#
-        model.startFootageMap(FootageEstimate(screencasts: 1, seconds: 60, stretches: 2, costUsd: 0.008, timeS: 90, files: [.init(mediaId: "a", stretches: 2)]))
+        model.startFootageMap(FootageEstimate(provider: "claude", screencasts: 1, seconds: 60, stretches: 2, costUsd: 0.008, timeS: 90, files: [.init(mediaId: "a", stretches: 2)]))
         try wait("the stopped run") { !model.footageMapping && model.toast?.title == "Footage mapping stopped" }
         try expect(model.toast?.kind == .error && model.toast?.sticky == true
                    && model.toast?.detail == "You've hit your usage limit. 1 of 2 parts are saved ($0.02); press Map footage to continue."
                    && model.mediaEntries[0].footageMap?.label == "Partly mapped" && model.footageMapBlocker == nil,
                    "the stopped run's toast is wrong: \(model.toast?.detail ?? "")")
+
+        stub.progress = [#"{"method": "footage.progress", "params": {"media_id": "a", "done_s": 60, "duration_s": 60, "stretches_done": 1, "stretches_total": 1, "cost_usd": null}}"#]
+        stub.result = #"{"files": [{"media_id": "a", "state": "mapped"}], "error": null, "cost_usd": null, "elapsed_s": 61.2}"#
+        model.startFootageMap(FootageEstimate(provider: "codex", screencasts: 1, seconds: 60, stretches: 1, costUsd: nil, timeS: nil, files: [.init(mediaId: "a", stretches: 1)]))
+        try expect(model.footageRun?.saved == "0 of 1 parts are saved", "a Codex run shows a cost: \(model.footageRun?.saved ?? "")")
+        try wait("the Codex run") { !model.footageMapping }
+        try expect(stub.mapParams["provider"] as? String == "codex" && model.toast?.title == "Footage mapped"
+                   && model.toast?.detail == "1 screencast, 1 min 1 s",
+                   "the Codex run is wrong: \(stub.mapParams) \(model.toast?.detail ?? "")")
 
         stub.fail = "the engine lost the project"
         model.toast = nil
@@ -212,7 +225,7 @@ func runFootageMapSelfCheck() -> Bool {
         try expect(model.footageMapping && model.toast == nil && model.errorMessage == nil, "the next map keeps the old failure: \(model.errorMessage ?? "")")
         try wait("the next map") { !model.footageMapping }
 
-        stub.estimate = #"{"screencasts": 0, "seconds": 0, "stretches": 0, "cost_usd": 0, "time_s": 0, "files": []}"#
+        stub.estimate = #"{"provider": "claude", "screencasts": 0, "seconds": 0, "stretches": 0, "cost_usd": 0, "time_s": 0, "files": []}"#
         model.errorMessage = nil
         model.askMapFootage()
         try wait("the empty estimate") { model.errorMessage != nil }

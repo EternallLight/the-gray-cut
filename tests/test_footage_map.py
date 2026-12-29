@@ -221,6 +221,37 @@ class MapTests(FootageCase):
             self.map(stub)
         self.assertEqual({options['model'] for options in stub.options}, {'another-model'})
 
+    def test_codex_uses_terra_and_reports_no_cost_or_time(self):
+        plan = footage_map.estimate(self.project, [self.entry], 'codex')
+        self.assertEqual((plan['provider'], plan['stretches'], plan['cost_usd'], plan['time_s'], plan['files'][0]['cost_usd']),
+                         ('codex', 3, None, None, None))
+        events, stub = [], Stub()
+        with patch('graycut.footage_map.run_provider', side_effect=stub):
+            result = footage_map.map_footage(self.project, [self.entry], CancelToken(), events.append, provider='codex')
+        self.assertEqual({(o['provider'], o['model'], o['effort']) for o in stub.options}, {('codex', 'gpt-6.1-terra', 'low')})
+        self.assertEqual((result['cost_usd'], {event['cost_usd'] for event in events}), (None, {None}))
+        self.assertEqual({stretch['model'] for stretch in footage_map.read_map(self.project, self.entry.asset)}, {'gpt-6.1-terra'})
+
+    def test_switching_provider_keeps_finished_parts_and_pays_only_for_the_rest(self):
+        def act(number, call, lo, hi, options):
+            if number == 2:
+                raise ProviderError('usage limit reached')
+            good(call, lo, hi)
+
+        self.map(Stub(act))
+        stub = Stub()
+        with patch('graycut.footage_map.run_provider', side_effect=stub):
+            footage_map.map_footage(self.project, [self.entry], CancelToken(), provider='codex')
+        self.assertEqual((stub.calls, self.state()['state']), ([(1.0, 2.0), (2.0, 3.0)], 'mapped'))
+        self.assertEqual([stretch['model'] for stretch in footage_map.read_map(self.project, self.entry.asset)],
+                         ['claude-haiku-5-5', 'gpt-6.1-terra', 'gpt-6.1-terra'])
+        self.assertEqual(self.map(never)['files'][0]['state'], 'mapped')
+
+    def test_a_map_saved_before_codex_support_is_still_found(self):
+        asset = replace(self.entry.asset, sha256='a' * 64)
+        with patch.object(footage_map, 'EVERY_S', 2.0):
+            self.assertEqual(footage_map.map_path('p', asset)[0].name, 'ea8d61d989459a3f6a19318a4f2952039cfb1c061aaf48f6208aa9e0267b4f4a.json')
+
     def test_a_failed_session_stops_the_run_and_the_next_run_asks_only_for_the_rest(self):
         other = self.screencast('other.mp4', color='red')
 
@@ -324,7 +355,7 @@ class MapTests(FootageCase):
         self.assertEqual(saved['identity'], {'sha256': self.entry.asset.sha256, 'model': 'claude-haiku-5-5',
                                              'every_s': 0.5, 'version': 1})
         self.assertEqual(saved['stretches'][0], {'start_s': 0.0, 'end_s': 1.0, 'cost_usd': 0.01,
-                                                 'entries': [{'start_s': 0.0, 'end_s': 1.0, 'text': 'screen 0'}]})
+                                                 'model': 'claude-haiku-5-5', 'entries': [{'start_s': 0.0, 'end_s': 1.0, 'text': 'screen 0'}]})
 
         def damaged(change):
             data = json.loads(json.dumps(saved))
@@ -366,7 +397,7 @@ class MapTests(FootageCase):
                                           'cost_usd': 2.0 * 0.000135}])
         self.map(Stub())
         self.assertEqual(footage_map.estimate(self.project, [self.entry]),
-                         {'screencasts': 0, 'seconds': 0, 'stretches': 0, 'cost_usd': 0, 'time_s': 0, 'files': []})
+                         {'provider': 'claude', 'screencasts': 0, 'seconds': 0, 'stretches': 0, 'cost_usd': 0, 'time_s': 0, 'files': []})
         self.settings(STRETCH_S=120.0, EVERY_S=2.0)
         long = replace(self.entry, asset=replace(self.entry.asset, duration_s=998.233))
         plan = footage_map.estimate(self.project, [long])
@@ -419,6 +450,16 @@ class ServerTests(FootageCase):
         self.assertEqual(server.m_footage_estimate({})['screencasts'], 0)
         with patch('graycut.footage_map.run_provider', side_effect=never):
             self.assertEqual(server._map_footage({})['sessions'], 0)
+
+    def test_the_server_passes_codex_on_and_refuses_an_unknown_provider(self):
+        server, stub = self.server(), Stub()
+        self.assertIsNone(server.m_footage_estimate({'provider': 'codex'})['cost_usd'])
+        with patch('graycut.footage_map.run_provider', side_effect=stub):
+            server._map_footage({'provider': 'codex', 'executable': '/opt/codex'})
+        self.assertEqual({(o['provider'], o['model'], o['executable']) for o in stub.options},
+                         {('codex', 'gpt-6.1-terra', '/opt/codex')})
+        with self.assertRaises(RpcError):
+            server._map_footage({'provider': 'other'})
 
     def test_while_mapping_other_long_requests_and_edits_are_refused_and_cancel_keeps_finished_parts(self):
         server, entered, release = self.server(), threading.Event(), threading.Event()
