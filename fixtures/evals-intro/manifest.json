@@ -1,0 +1,162 @@
+{
+  "name": "evals-intro",
+  "script_path": "/scripts/evals-intro/script.md",
+  "media_dir": "/footage/Evals/talking head",
+  "take_count": 8,
+  "reference_xml": "reference-edit.xml",
+  "note": "Secondary fixture. 8 numbered takes.",
+  "media": [
+    {
+      "duration_s": 150.135,
+      "size_bytes": 158139578,
+      "video": {
+        "codec": "hevc",
+        "width": 1920,
+        "height": 1080,
+        "r_frame_rate": "30/1",
+        "avg_frame_rate": "432384/14413"
+      },
+      "audio": {
+        "codec": "aac",
+        "sample_rate": "48000",
+        "channels": 1
+      },
+      "path": "/footage/Evals/talking head/1.mp4",
+      "filename": "1.mp4",
+      "sha256": "2d21838e18c3afa13ee0f119698dd7a4f6b79d50024f215c4c2755268e980ea1"
+    },
+    {
+      "duration_s": 139.735,
+      "size_bytes": 138009390,
+      "video": {
+        "codec": "hevc",
+        "width": 1920,
+        "height": 1080,
+        "r_frame_rate": "30/1",
+        "avg_frame_rate": "838400/27947"
+      },
+      "audio": {
+        "codec": "aac",
+        "sample_rate": "48000",
+        "channels": 1
+      },
+      "path": "/footage/Evals/talking head/2.mp4",
+      "filename": "2.mp4",
+      "sha256": "4b4dd4a64ffb0869a52c44d65687881eebcf08c0cdddb15b4e0374b8abe55ac5"
+    },
+    {
+      "duration_s": 399.672,
+      "size_bytes": 372399748,
+      "video": {
+        "codec": "hevc",
+        "width": 1920,
+        "height": 1080,
+        "r_frame_rate": "30/1",
+        "avg_frame_rate": "28776000/959213"
+      },
+      "audio": {
+        "codec": "aac",
+        "sample_rate": "48000",
+        "channels": 1
+      },
+      "path": "/footage/Evals/talking head/3.mp4",
+      "filename": "3.mp4",
+      "sha256": "1af0964c45589a1c0294fd22bc8274c775616eb46261b9d47b27773624ee2b17"
+    },
+    {
+      "duration_s": 144.202,
+      "size_bytes": 138772995,
+      "video": {
+        "codec": "hevc",
+        "width": 1920,
+        "height": 1080,
+        "r_frame_rate": "30/1",
+        "avg_frame_rate": "2076480/69217"
+      },
+      "audio": {
+        "codec": "aac",
+        "sample_rate": "48000",
+        "channels": 1
+      },
+      "path": "/footage/Evals/talking head/4.mp4",
+      "filename": "4.mp4",
+      "sha256": "e7ff95b45d4c1110cd9f7f5929bc28270fd288878ec28e75fd367ceb78eadfee"
+    },
+    {
+      "duration_s": 190.602,
+      "size_bytes": 189348614,
+      "video": {
+        "codec": "hevc",
+        "width": 1920,
+        "height": 1080,
+        "r_frame_rate": "30/1",
+        "avg_frame_rate": "2287200/76241"
+      },
+      "audio": {
+        "codec": "aac",
+        "sample_rate": "48000",
+        "channels": 1
+      },
+      "path": "/footage/Evals/talking head/5.mp4",
+      "filename": "5.mp4",
+      "sha256": "e51aacb986e69252a44b272a6005053e265802975cf7e4a22d0ed73b3d481b01"
+    },
+    {
+      "duration_s": 68.633,
+      "size_bytes": 77565612,
+      "video": {
+        "codec": "hevc",
+        "width": 1920,
+        "height": 1080,
+        "r_frame_rate": "30/1",
+        "avg_frame_rate": "2470800/82361"
+      },
+      "audio": {
+        "codec": "aac",
+        "sample_rate": "48000",
+        "channels": 1
+      },
+      "path": "/footage/Evals/talking head/6.mp4",
+      "filename": "6.mp4",
+      "sha256": "bf18592a64cb6c4a69181809ca607f87f96496f1ac60d7aaf459ff6da8a8bba3"
+    },
+    {
+      "duration_s": 398.172,
+      "size_bytes": 424360321,
+      "video": {
+        "codec": "hevc",
+        "width": 1920,
+        "height": 1080,
+        "r_frame_rate": "30/1",
+        "avg_frame_rate": "28668000/955613"
+      },
+      "audio": {
+        "codec": "aac",
+        "sample_rate": "48000",
+        "channels": 1
+      },
+      "path": "/footage/Evals/talking head/7.mp4",
+      "filename": "7.mp4",
+      "sha256": "ec2c3aa692321a72e867468cf8afc526798035f44da5a74992b538bda94be39e"
+    },
+    {
+      "duration_s": 132.933,
+      "size_bytes": 141817309,
+      "video": {
+        "codec": "hevc",
+        "width": 1920,
+        "height": 1080,
+        "r_frame_rate": "30/1",
+        "avg_frame_rate": "797600/26587"
+      },
+      "audio": {
+        "codec": "aac",
+        "sample_rate": "48000",
+        "channels": 1
+      },
+      "path": "/footage/Evals/talking head/8.mp4",
+      "filename": "8.mp4",
+      "sha256": "5fe505a438b4c02804574c560a83334c60022596d2d2ca4af5dfa166cd2607d6"
+    }
+  ]
+}

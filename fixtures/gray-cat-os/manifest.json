@@ -1,0 +1,162 @@
+{
+  "name": "gray-cat-os",
+  "script_path": "/scripts/the-gray-cat-os/script.md",
+  "media_dir": "/footage/The Gray Cat OS/talking head",
+  "take_count": 8,
+  "reference_xml": "reference-edit.xml",
+  "note": "Eval fixture (take-agreement labels; no golden pinned). Media order = script order.",
+  "media": [
+    {
+      "duration_s": 188.102,
+      "size_bytes": 208998962,
+      "video": {
+        "codec": "hevc",
+        "width": 1920,
+        "height": 1080,
+        "r_frame_rate": "30/1",
+        "avg_frame_rate": "2257200/75241"
+      },
+      "audio": {
+        "codec": "aac",
+        "sample_rate": "48000",
+        "channels": 1
+      },
+      "path": "/footage/The Gray Cat OS/talking head/1.mp4",
+      "filename": "1.mp4",
+      "sha256": "b5c916b66b936ff65d985d116c5d37989e24d2fd7dd664122ec18bbe76add7e5"
+    },
+    {
+      "duration_s": 197.902,
+      "size_bytes": 196267196,
+      "video": {
+        "codec": "hevc",
+        "width": 1920,
+        "height": 1080,
+        "r_frame_rate": "30/1",
+        "avg_frame_rate": "791600/26387"
+      },
+      "audio": {
+        "codec": "aac",
+        "sample_rate": "48000",
+        "channels": 1
+      },
+      "path": "/footage/The Gray Cat OS/talking head/2.mp4",
+      "filename": "2.mp4",
+      "sha256": "0fff264732fe651245fa86f6e162f9880a41b297cdc531e79b8ecb38820e0b77"
+    },
+    {
+      "duration_s": 154.368,
+      "size_bytes": 168621177,
+      "video": {
+        "codec": "hevc",
+        "width": 1920,
+        "height": 1080,
+        "r_frame_rate": "30/1",
+        "avg_frame_rate": "740960/24699"
+      },
+      "audio": {
+        "codec": "aac",
+        "sample_rate": "48000",
+        "channels": 1
+      },
+      "path": "/footage/The Gray Cat OS/talking head/3.mp4",
+      "filename": "3.mp4",
+      "sha256": "628e4c48ed82dc328952affb17c502e721b28ca16f00c01d252ba5e606be1db3"
+    },
+    {
+      "duration_s": 297.403,
+      "size_bytes": 320450086,
+      "video": {
+        "codec": "hevc",
+        "width": 1920,
+        "height": 1080,
+        "r_frame_rate": "30/1",
+        "avg_frame_rate": "7137600/237923"
+      },
+      "audio": {
+        "codec": "aac",
+        "sample_rate": "48000",
+        "channels": 1
+      },
+      "path": "/footage/The Gray Cat OS/talking head/4.mp4",
+      "filename": "4.mp4",
+      "sha256": "e2501f0790daf65a963661b5e71645c445e22133a70f5a6fc9ec6e66469c6abb"
+    },
+    {
+      "duration_s": 118.467,
+      "size_bytes": 139775397,
+      "video": {
+        "codec": "hevc",
+        "width": 1920,
+        "height": 1080,
+        "r_frame_rate": "30/1",
+        "avg_frame_rate": "2132400/71081"
+      },
+      "audio": {
+        "codec": "aac",
+        "sample_rate": "48000",
+        "channels": 1
+      },
+      "path": "/footage/The Gray Cat OS/talking head/5.mp4",
+      "filename": "5.mp4",
+      "sha256": "c4fd45f8f6394e258535a9172259c13bfcadc45b0e3bc91172027663970f341e"
+    },
+    {
+      "duration_s": 297.67,
+      "size_bytes": 332170034,
+      "video": {
+        "codec": "hevc",
+        "width": 1920,
+        "height": 1080,
+        "r_frame_rate": "30/1",
+        "avg_frame_rate": "21432000/714409"
+      },
+      "audio": {
+        "codec": "aac",
+        "sample_rate": "48000",
+        "channels": 1
+      },
+      "path": "/footage/The Gray Cat OS/talking head/6.mp4",
+      "filename": "6.mp4",
+      "sha256": "f9a8202d8774a243151b090672a04201bc5f035636ee5e7a815a63fe7ba1583d"
+    },
+    {
+      "duration_s": 165.502,
+      "size_bytes": 170107493,
+      "video": {
+        "codec": "hevc",
+        "width": 1920,
+        "height": 1080,
+        "r_frame_rate": "30/1",
+        "avg_frame_rate": "2383200/79441"
+      },
+      "audio": {
+        "codec": "aac",
+        "sample_rate": "48000",
+        "channels": 1
+      },
+      "path": "/footage/The Gray Cat OS/talking head/7.mp4",
+      "filename": "7.mp4",
+      "sha256": "8ea14401cd8f9417e62124f6d1444085daeaf6fd4b5051acc65c65d353b2983a"
+    },
+    {
+      "duration_s": 122.767,
+      "size_bytes": 128071438,
+      "video": {
+        "codec": "hevc",
+        "width": 1920,
+        "height": 1080,
+        "r_frame_rate": "30/1",
+        "avg_frame_rate": "2209800/73661"
+      },
+      "audio": {
+        "codec": "aac",
+        "sample_rate": "48000",
+        "channels": 1
+      },
+      "path": "/footage/The Gray Cat OS/talking head/8.mp4",
+      "filename": "8.mp4",
+      "sha256": "a39318be53d595202ab37de7ce968a090e393cd81f7df029805577b65a593ecb"
+    }
+  ]
+}

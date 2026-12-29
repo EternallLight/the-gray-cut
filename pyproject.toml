@@ -1,0 +1,29 @@
+[project]
+name = "graycut"
+version = "0.1.0"
+description = "Local-first tool: raw teleprompter takes + known script -> Premiere-importable rough cut"
+readme = "README.md"
+requires-python = ">=3.12"
+dependencies = [
+    "claude-agent-sdk==0.2.110",
+    "mlx-whisper>=0.4.3",
+    "opentimelineio>=0.17.0",
+    "rapidfuzz>=3.14.0",
+    "silero-vad>=5.1",
+]
+
+[project.scripts]
+graycut = "graycut.cli:main"
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/graycut"]
+
+[tool.uv]
+package = true
+
+[tool.hatch.build.targets.wheel.force-include]
+"assets/shorts-backdrop.png" = "graycut/shorts-backdrop.png"

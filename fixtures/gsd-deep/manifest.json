@@ -1,0 +1,219 @@
+{
+  "name": "gsd-deep",
+  "script_path": "/scripts/gsd-deep-dive/script.md",
+  "media_dir": "/footage/GSD Deeper Dive/talking head",
+  "take_count": 11,
+  "reference_xml": "reference-edit.xml",
+  "note": "Eval fixture (take-agreement labels; no golden pinned). NOTE '5 quick .mp4' has a trailing space and the two 6-takes sort '6. part 1' BEFORE '6 part 2' by hand \u2014 plain sorts get this wrong; media list order is authoritative.",
+  "media": [
+    {
+      "duration_s": 75.83,
+      "size_bytes": 98937518,
+      "video": {
+        "codec": "hevc",
+        "width": 1920,
+        "height": 1080,
+        "r_frame_rate": "30/1",
+        "avg_frame_rate": "1365000/45499"
+      },
+      "audio": {
+        "codec": "aac",
+        "sample_rate": "48000",
+        "channels": 1
+      },
+      "path": "/footage/GSD Deeper Dive/talking head/1 hook.mp4",
+      "filename": "1 hook.mp4",
+      "sha256": "2337bd3e14aaebe177b9deeb0c9528220c0fb698334ef95e352b9b202142d6b1"
+    },
+    {
+      "duration_s": 329.47,
+      "size_bytes": 398121819,
+      "video": {
+        "codec": "hevc",
+        "width": 1920,
+        "height": 1080,
+        "r_frame_rate": "30/1",
+        "avg_frame_rate": "7907200/263577"
+      },
+      "audio": {
+        "codec": "aac",
+        "sample_rate": "48000",
+        "channels": 1
+      },
+      "path": "/footage/GSD Deeper Dive/talking head/2 rename.mp4",
+      "filename": "2 rename.mp4",
+      "sha256": "89cf877aaae4fbcfa0c440114fe84fb5da1a2bcefc89a1198afacf90393b6056"
+    },
+    {
+      "duration_s": 51.667,
+      "size_bytes": 51027202,
+      "video": {
+        "codec": "hevc",
+        "width": 1920,
+        "height": 1080,
+        "r_frame_rate": "30/1",
+        "avg_frame_rate": "620000/20667"
+      },
+      "audio": {
+        "codec": "aac",
+        "sample_rate": "48000",
+        "channels": 1
+      },
+      "path": "/footage/GSD Deeper Dive/talking head/3 update.mp4",
+      "filename": "3 update.mp4",
+      "sha256": "88153480c1cbbb4733b6eaa9f03368bd1abd8b8893db88ca384b97e1c1f15c5d"
+    },
+    {
+      "duration_s": 174.302,
+      "size_bytes": 153215345,
+      "video": {
+        "codec": "hevc",
+        "width": 1920,
+        "height": 1080,
+        "r_frame_rate": "30/1",
+        "avg_frame_rate": "2091600/69721"
+      },
+      "audio": {
+        "codec": "aac",
+        "sample_rate": "48000",
+        "channels": 1
+      },
+      "path": "/footage/GSD Deeper Dive/talking head/4 codebase map.mp4",
+      "filename": "4 codebase map.mp4",
+      "sha256": "60afabff9e69e3aa20e1d0ee4d9219a2d350984efdf80ed0ac26952524f7b97d"
+    },
+    {
+      "duration_s": 173.935,
+      "size_bytes": 175453738,
+      "video": {
+        "codec": "hevc",
+        "width": 1920,
+        "height": 1080,
+        "r_frame_rate": "30/1",
+        "avg_frame_rate": "6261600/208723"
+      },
+      "audio": {
+        "codec": "aac",
+        "sample_rate": "48000",
+        "channels": 1
+      },
+      "path": "/footage/GSD Deeper Dive/talking head/5 quick .mp4",
+      "filename": "5 quick .mp4",
+      "sha256": "62288abb288354fea1430cab3a6ada7fc9022cfd8b39fd16f9304e0df517bd4f"
+    },
+    {
+      "duration_s": 376.438,
+      "size_bytes": 527264060,
+      "video": {
+        "codec": "hevc",
+        "width": 1920,
+        "height": 1080,
+        "r_frame_rate": "30/1",
+        "avg_frame_rate": "6775800/225863"
+      },
+      "audio": {
+        "codec": "aac",
+        "sample_rate": "48000",
+        "channels": 1
+      },
+      "path": "/footage/GSD Deeper Dive/talking head/6. part 1.mp4",
+      "filename": "6. part 1.mp4",
+      "sha256": "066667db33226d69d1ddff22d9159446ca83a6fb20d53a3f729790be8706aee3"
+    },
+    {
+      "duration_s": 171.402,
+      "size_bytes": 144425182,
+      "video": {
+        "codec": "hevc",
+        "width": 1920,
+        "height": 1080,
+        "r_frame_rate": "30/1",
+        "avg_frame_rate": "2468160/82273"
+      },
+      "audio": {
+        "codec": "aac",
+        "sample_rate": "48000",
+        "channels": 1
+      },
+      "path": "/footage/GSD Deeper Dive/talking head/6 part 2.mp4",
+      "filename": "6 part 2.mp4",
+      "sha256": "44e466ea0aae87111975c89453ed40421e74c3dcf1f91dea73077a58d76d3f6c"
+    },
+    {
+      "duration_s": 151.568,
+      "size_bytes": 131608281,
+      "video": {
+        "codec": "hevc",
+        "width": 1920,
+        "height": 1080,
+        "r_frame_rate": "30/1",
+        "avg_frame_rate": "727520/24251"
+      },
+      "audio": {
+        "codec": "aac",
+        "sample_rate": "48000",
+        "channels": 1
+      },
+      "path": "/footage/GSD Deeper Dive/talking head/7 fast.mp4",
+      "filename": "7 fast.mp4",
+      "sha256": "2151281b5cd44a66610928a8e8e3fcc2f34b8d579b60dd39d0a67a9d83b14da2"
+    },
+    {
+      "duration_s": 163.702,
+      "size_bytes": 193724974,
+      "video": {
+        "codec": "hevc",
+        "width": 1920,
+        "height": 1080,
+        "r_frame_rate": "30/1",
+        "avg_frame_rate": "2357280/78577"
+      },
+      "audio": {
+        "codec": "aac",
+        "sample_rate": "48000",
+        "channels": 1
+      },
+      "path": "/footage/GSD Deeper Dive/talking head/8 debug.mp4",
+      "filename": "8 debug.mp4",
+      "sha256": "8d88db7073c2be2065bf4cd1aaf1aab90232dbd2a95309d52320c81a3df76742"
+    },
+    {
+      "duration_s": 152.935,
+      "size_bytes": 159296393,
+      "video": {
+        "codec": "hevc",
+        "width": 1920,
+        "height": 1080,
+        "r_frame_rate": "30/1",
+        "avg_frame_rate": "2202240/73409"
+      },
+      "audio": {
+        "codec": "aac",
+        "sample_rate": "48000",
+        "channels": 1
+      },
+      "path": "/footage/GSD Deeper Dive/talking head/9 forensics.mp4",
+      "filename": "9 forensics.mp4",
+      "sha256": "c1a54cb1b6ef1b20c1c1528e3f6ff717451ae1bdfb71efc2ffaa0d6ce0c75655"
+    },
+    {
+      "duration_s": 229.603,
+      "size_bytes": 216253691,
+      "video": {
+        "codec": "hevc",
+        "width": 1920,
+        "height": 1080,
+        "r_frame_rate": "30/1",
+        "avg_frame_rate": "16531200/551051"
+      },
+      "audio": {
+        "codec": "aac",
+        "sample_rate": "48000",
+        "channels": 1
+      },
+      "path": "/footage/GSD Deeper Dive/talking head/10 out.mp4",
+      "filename": "10 out.mp4",
+      "sha256": "9ef24e2251b3f0864662b476b16a652107bfd07a73e4701583553b81204a6ddd"
+    }
+  ]
+}

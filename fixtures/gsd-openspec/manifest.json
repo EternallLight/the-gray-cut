@@ -1,0 +1,162 @@
+{
+  "name": "gsd-openspec",
+  "script_path": "/scripts/gsd-vs-openspec/script.md",
+  "media_dir": "/footage/GSD vs OpenSpec/Talking Head",
+  "take_count": 8,
+  "reference_xml": "reference-edit.xml",
+  "note": "Eval fixture (take-agreement labels; no golden pinned). Media order = script order.",
+  "media": [
+    {
+      "duration_s": 213.668,
+      "size_bytes": 296881285,
+      "video": {
+        "codec": "hevc",
+        "width": 1920,
+        "height": 1080,
+        "r_frame_rate": "30/1",
+        "avg_frame_rate": "7692000/256403"
+      },
+      "audio": {
+        "codec": "aac",
+        "sample_rate": "48000",
+        "channels": 1
+      },
+      "path": "/footage/GSD vs OpenSpec/Talking Head/1 hook.mp4",
+      "filename": "1 hook.mp4",
+      "sha256": "2872874842f82051fb937288649ab52e8e7bc2b6ba5c4e36ece26a4e69de3cd8"
+    },
+    {
+      "duration_s": 151.067,
+      "size_bytes": 207459955,
+      "video": {
+        "codec": "hevc",
+        "width": 1920,
+        "height": 1080,
+        "r_frame_rate": "30/1",
+        "avg_frame_rate": "2719200/90641"
+      },
+      "audio": {
+        "codec": "aac",
+        "sample_rate": "48000",
+        "channels": 1
+      },
+      "path": "/footage/GSD vs OpenSpec/Talking Head/2 project.mp4",
+      "filename": "2 project.mp4",
+      "sha256": "a5701789f395cabdf621a0445de1619fe714e20680188d1694e4c766e883e198"
+    },
+    {
+      "duration_s": 496.272,
+      "size_bytes": 736571517,
+      "video": {
+        "codec": "hevc",
+        "width": 1920,
+        "height": 1080,
+        "r_frame_rate": "30/1",
+        "avg_frame_rate": "5955200/198509"
+      },
+      "audio": {
+        "codec": "aac",
+        "sample_rate": "48000",
+        "channels": 1
+      },
+      "path": "/footage/GSD vs OpenSpec/Talking Head/3 - briefer.mp4",
+      "filename": "3 - briefer.mp4",
+      "sha256": "ab3d5ad12522ed60101d2137a4a740e2521f2e7c5e4552024914d3e1171dcfc9"
+    },
+    {
+      "duration_s": 305.437,
+      "size_bytes": 498435666,
+      "video": {
+        "codec": "hevc",
+        "width": 1920,
+        "height": 1080,
+        "r_frame_rate": "30/1",
+        "avg_frame_rate": "21991200/733049"
+      },
+      "audio": {
+        "codec": "aac",
+        "sample_rate": "48000",
+        "channels": 1
+      },
+      "path": "/footage/GSD vs OpenSpec/Talking Head/4 - gsd run.mp4",
+      "filename": "4 - gsd run.mp4",
+      "sha256": "2d1ce9d39d6772c17463e149fbbc7ae4761c38c73b21dfdc199cc93cacd3be74"
+    },
+    {
+      "duration_s": 234.337,
+      "size_bytes": 391974193,
+      "video": {
+        "codec": "hevc",
+        "width": 1920,
+        "height": 1080,
+        "r_frame_rate": "30/1",
+        "avg_frame_rate": "562400/18747"
+      },
+      "audio": {
+        "codec": "aac",
+        "sample_rate": "48000",
+        "channels": 1
+      },
+      "path": "/footage/GSD vs OpenSpec/Talking Head/5 - open spec run.mp4",
+      "filename": "5 - open spec run.mp4",
+      "sha256": "c96ffb7b7bc9991a5736c198aa4e4ecf4f541f85b344754020d98bad50b39308"
+    },
+    {
+      "duration_s": 187.735,
+      "size_bytes": 301129345,
+      "video": {
+        "codec": "hevc",
+        "width": 1920,
+        "height": 1080,
+        "r_frame_rate": "30/1",
+        "avg_frame_rate": "2703360/90113"
+      },
+      "audio": {
+        "codec": "aac",
+        "sample_rate": "48000",
+        "channels": 1
+      },
+      "path": "/footage/GSD vs OpenSpec/Talking Head/6 - bugs.mp4",
+      "filename": "6 - bugs.mp4",
+      "sha256": "10aa5a451519a344c0c98f5bdc0011cf746cad0677b1ec38eca76969c377a9f7"
+    },
+    {
+      "duration_s": 326.203,
+      "size_bytes": 253941393,
+      "video": {
+        "codec": "hevc",
+        "width": 1920,
+        "height": 1080,
+        "r_frame_rate": "30/1",
+        "avg_frame_rate": "7828800/260963"
+      },
+      "audio": {
+        "codec": "aac",
+        "sample_rate": "48000",
+        "channels": 1
+      },
+      "path": "/footage/GSD vs OpenSpec/Talking Head/7 - score.mp4",
+      "filename": "7 - score.mp4",
+      "sha256": "530199c21e8fc752696731a50a96d1042f310dac0233e70c2cb131d66ae7dcab"
+    },
+    {
+      "duration_s": 210.502,
+      "size_bytes": 165433459,
+      "video": {
+        "codec": "hevc",
+        "width": 1920,
+        "height": 1080,
+        "r_frame_rate": "30/1",
+        "avg_frame_rate": "842000/28067"
+      },
+      "audio": {
+        "codec": "aac",
+        "sample_rate": "48000",
+        "channels": 1
+      },
+      "path": "/footage/GSD vs OpenSpec/Talking Head/8 - final.mp4",
+      "filename": "8 - final.mp4",
+      "sha256": "c406719ae02b993c97d83dae4571b1ed9350b1d98ccf6956dc8dbfb384c061b0"
+    }
+  ]
+}

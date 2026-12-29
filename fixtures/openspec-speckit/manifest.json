@@ -1,0 +1,124 @@
+{
+  "name": "openspec-speckit",
+  "script_path": "/scripts/openspec-vs-speckit/script.md",
+  "media_dir": "/footage/OpenSpec vs SpecKit/Talking Head",
+  "take_count": 6,
+  "reference_xml": "reference-edit.xml",
+  "note": "Secondary fixture. 6 named takes ('1 - hook.mp4' ... '7 - end.mp4', no 6) \u2014 media list order is authoritative and equals script order. Pins the FIX 8 paraphrase-rescue path and 5 never-recorded uncovered spans.",
+  "media": [
+    {
+      "duration_s": 190.335,
+      "size_bytes": 151421981,
+      "video": {
+        "codec": "hevc",
+        "width": 1920,
+        "height": 1080,
+        "r_frame_rate": "30/1",
+        "avg_frame_rate": "4568000/152269"
+      },
+      "audio": {
+        "codec": "aac",
+        "sample_rate": "48000",
+        "channels": 1
+      },
+      "path": "/footage/OpenSpec vs SpecKit/Talking Head/1 - hook.mp4",
+      "filename": "1 - hook.mp4",
+      "sha256": "35861ba83d6376fd2b93998fd3c1e60799c359780f8fa703e0b786dd7673beda"
+    },
+    {
+      "duration_s": 388.672,
+      "size_bytes": 278501462,
+      "video": {
+        "codec": "hevc",
+        "width": 1920,
+        "height": 1080,
+        "r_frame_rate": "30/1",
+        "avg_frame_rate": "6996000/233203"
+      },
+      "audio": {
+        "codec": "aac",
+        "sample_rate": "48000",
+        "channels": 1
+      },
+      "path": "/footage/OpenSpec vs SpecKit/Talking Head/2 - brief.mp4",
+      "filename": "2 - brief.mp4",
+      "sha256": "090be89e594385df5f3a877abee74596ddf537bf7ddbdd757e6feaf9deaf3fdd"
+    },
+    {
+      "duration_s": 248.935,
+      "size_bytes": 193417259,
+      "video": {
+        "codec": "hevc",
+        "width": 1920,
+        "height": 1080,
+        "r_frame_rate": "30/1",
+        "avg_frame_rate": "2240400/74681"
+      },
+      "audio": {
+        "codec": "aac",
+        "sample_rate": "48000",
+        "channels": 1
+      },
+      "path": "/footage/OpenSpec vs SpecKit/Talking Head/3 - open spec.mp4",
+      "filename": "3 - open spec.mp4",
+      "sha256": "f3efad6e7920a6897b7c74271823cb2d61b3d943058d08404303924a50b045b8"
+    },
+    {
+      "duration_s": 339.337,
+      "size_bytes": 271766996,
+      "video": {
+        "codec": "hevc",
+        "width": 1920,
+        "height": 1080,
+        "r_frame_rate": "30/1",
+        "avg_frame_rate": "24432000/814411"
+      },
+      "audio": {
+        "codec": "aac",
+        "sample_rate": "48000",
+        "channels": 1
+      },
+      "path": "/footage/OpenSpec vs SpecKit/Talking Head/4 - spec kit.mp4",
+      "filename": "4 - spec kit.mp4",
+      "sha256": "62b15dc968c1e750c6ab15d0308734133e030ce0b0fcf9f4598f0d6d09e9e4ed"
+    },
+    {
+      "duration_s": 334.97,
+      "size_bytes": 259022758,
+      "video": {
+        "codec": "hevc",
+        "width": 1920,
+        "height": 1080,
+        "r_frame_rate": "30/1",
+        "avg_frame_rate": "2411760/80393"
+      },
+      "audio": {
+        "codec": "aac",
+        "sample_rate": "48000",
+        "channels": 1
+      },
+      "path": "/footage/OpenSpec vs SpecKit/Talking Head/5 - score.mp4",
+      "filename": "5 - score.mp4",
+      "sha256": "6cad697d69488b61670669666aa70a66bbb4a1064a5ca6c92b914298c1d70ae7"
+    },
+    {
+      "duration_s": 412.238,
+      "size_bytes": 327412320,
+      "video": {
+        "codec": "hevc",
+        "width": 1920,
+        "height": 1080,
+        "r_frame_rate": "30/1",
+        "avg_frame_rate": "9893600/329791"
+      },
+      "audio": {
+        "codec": "aac",
+        "sample_rate": "48000",
+        "channels": 1
+      },
+      "path": "/footage/OpenSpec vs SpecKit/Talking Head/7 - end.mp4",
+      "filename": "7 - end.mp4",
+      "sha256": "56883b2aacd00218dc3679db92eed0195251fcadd1c4b42171fafa09a8919642"
+    }
+  ]
+}

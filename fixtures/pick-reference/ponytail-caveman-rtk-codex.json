@@ -1,0 +1,1126 @@
+{
+ "schema_version": 1,
+ "video": "ponytail-caveman-rtk-codex",
+ "frozen": "2026-11-13",
+ "sources": {
+  "premiere_project": "Caveman Ponytail RTK Codex.prproj",
+  "premiere_project_sha256": "bd4a627f7152c22dfb93dc587d244f0bb8259b411c0cf5e9877289fce5790a9d",
+  "sequence": "Ponytail Caveman RTK Main",
+  "graycut_cursor": 14
+ },
+ "narration_s": 612.3,
+ "covered_s": 181.9,
+ "files": {
+  "16cd3cf010d27ff8c69fa4ee6b4bb0fcc8f9d07187b70e1bcaad4cb9c826fa08": "Orca 2026-11-04 18-40-32.mp4",
+  "75e8eec70640f16dd0cdbd04235d6d0e5325ad93674410303d1f19e3c6ea5b07": "Orca 2026-11-05 09-50-06.mp4",
+  "b43c8bf32e20a8dbe9c6e4351d032a855edd62d5cc246cd31bb4d4ee73849b7e": "JuliusBrussee_caveman_ 🪨 why u…ens by talkin 2026-11-02 19-40-16.mp4",
+  "d4dd0358b0b637502b1d7768eb9a26bcfbdf70ad7f095a5e6dfe4a7dcd4f79b9": "The Gray Cut 2026-11-05 18-08-03.mp4"
+ },
+ "pieces": [
+  {
+   "take": "67d58706c4d99cfcfe2b5e5d6f0e5289f0c186fab981adbcadc043a21b147289",
+   "take_in_s": 9.406,
+   "take_out_s": 11.007,
+   "seconds": 1.602,
+   "picks": [
+    {
+     "file": "b43c8bf32e20a8dbe9c6e4351d032a855edd62d5cc246cd31bb4d4ee73849b7e",
+     "source_in_s": 30.0,
+     "source_out_s": 34.0
+    }
+   ]
+  },
+  {
+   "take": "67d58706c4d99cfcfe2b5e5d6f0e5289f0c186fab981adbcadc043a21b147289",
+   "take_in_s": 11.007,
+   "take_out_s": 14.144,
+   "seconds": 3.136,
+   "picks": [
+    {
+     "file": "b43c8bf32e20a8dbe9c6e4351d032a855edd62d5cc246cd31bb4d4ee73849b7e",
+     "source_in_s": 64.1,
+     "source_out_s": 68.1
+    }
+   ]
+  },
+  {
+   "take": "67d58706c4d99cfcfe2b5e5d6f0e5289f0c186fab981adbcadc043a21b147289",
+   "take_in_s": 14.144,
+   "take_out_s": 15.333,
+   "seconds": 1.19,
+   "picks": [
+    {
+     "file": "b43c8bf32e20a8dbe9c6e4351d032a855edd62d5cc246cd31bb4d4ee73849b7e",
+     "source_in_s": 102.0,
+     "source_out_s": 102.99
+    }
+   ]
+  },
+  {
+   "take": "67d58706c4d99cfcfe2b5e5d6f0e5289f0c186fab981adbcadc043a21b147289",
+   "take_in_s": 15.333,
+   "take_out_s": 15.345,
+   "seconds": 0.012,
+   "picks": [
+    {
+     "file": "b43c8bf32e20a8dbe9c6e4351d032a855edd62d5cc246cd31bb4d4ee73849b7e",
+     "source_in_s": 102.99,
+     "source_out_s": 103.0
+    }
+   ]
+  },
+  {
+   "take": "67d58706c4d99cfcfe2b5e5d6f0e5289f0c186fab981adbcadc043a21b147289",
+   "take_in_s": 18.181,
+   "take_out_s": 24.654,
+   "seconds": 6.473,
+   "picks": [
+    {
+     "file": "16cd3cf010d27ff8c69fa4ee6b4bb0fcc8f9d07187b70e1bcaad4cb9c826fa08",
+     "source_in_s": 324.0,
+     "source_out_s": 334.0
+    }
+   ]
+  },
+  {
+   "take": "67d58706c4d99cfcfe2b5e5d6f0e5289f0c186fab981adbcadc043a21b147289",
+   "take_in_s": 38.326,
+   "take_out_s": 38.333,
+   "seconds": 0.007,
+   "picks": [
+    {
+     "file": "16cd3cf010d27ff8c69fa4ee6b4bb0fcc8f9d07187b70e1bcaad4cb9c826fa08",
+     "source_in_s": 657.033,
+     "source_out_s": 657.047
+    }
+   ]
+  },
+  {
+   "take": "67d58706c4d99cfcfe2b5e5d6f0e5289f0c186fab981adbcadc043a21b147289",
+   "take_in_s": 38.333,
+   "take_out_s": 42.264,
+   "seconds": 3.93,
+   "picks": [
+    {
+     "file": "16cd3cf010d27ff8c69fa4ee6b4bb0fcc8f9d07187b70e1bcaad4cb9c826fa08",
+     "source_in_s": 657.047,
+     "source_out_s": 665.033
+    }
+   ]
+  },
+  {
+   "take": "67d58706c4d99cfcfe2b5e5d6f0e5289f0c186fab981adbcadc043a21b147289",
+   "take_in_s": 42.264,
+   "take_out_s": 42.267,
+   "seconds": 0.003,
+   "picks": [
+    {
+     "file": "75e8eec70640f16dd0cdbd04235d6d0e5325ad93674410303d1f19e3c6ea5b07",
+     "source_in_s": 114.0,
+     "source_out_s": 114.003
+    }
+   ]
+  },
+  {
+   "take": "67d58706c4d99cfcfe2b5e5d6f0e5289f0c186fab981adbcadc043a21b147289",
+   "take_in_s": 44.067,
+   "take_out_s": 47.2,
+   "seconds": 3.133,
+   "picks": [
+    {
+     "file": "75e8eec70640f16dd0cdbd04235d6d0e5325ad93674410303d1f19e3c6ea5b07",
+     "source_in_s": 114.003,
+     "source_out_s": 117.0
+    }
+   ]
+  },
+  {
+   "take": "67d58706c4d99cfcfe2b5e5d6f0e5289f0c186fab981adbcadc043a21b147289",
+   "take_in_s": 47.2,
+   "take_out_s": 47.2,
+   "seconds": 0.0,
+   "picks": [
+    {
+     "file": "75e8eec70640f16dd0cdbd04235d6d0e5325ad93674410303d1f19e3c6ea5b07",
+     "source_in_s": 117.0,
+     "source_out_s": 117.0
+    }
+   ]
+  },
+  {
+   "take": "31513b4d1fec1c609902b80726e4ea02d3a7b9a53b63e38a723cd1278e11bad6",
+   "take_in_s": 54.491,
+   "take_out_s": 57.66,
+   "seconds": 3.17,
+   "picks": [
+    {
+     "file": "75e8eec70640f16dd0cdbd04235d6d0e5325ad93674410303d1f19e3c6ea5b07",
+     "source_in_s": 147.229,
+     "source_out_s": 149.943
+    }
+   ]
+  },
+  {
+   "take": "31513b4d1fec1c609902b80726e4ea02d3a7b9a53b63e38a723cd1278e11bad6",
+   "take_in_s": 72.137,
+   "take_out_s": 74.539,
+   "seconds": 2.402,
+   "picks": [
+    {
+     "file": "b43c8bf32e20a8dbe9c6e4351d032a855edd62d5cc246cd31bb4d4ee73849b7e",
+     "source_in_s": 60.0,
+     "source_out_s": 63.0
+    }
+   ]
+  },
+  {
+   "take": "31513b4d1fec1c609902b80726e4ea02d3a7b9a53b63e38a723cd1278e11bad6",
+   "take_in_s": 74.539,
+   "take_out_s": 75.667,
+   "seconds": 1.127,
+   "picks": [
+    {
+     "file": "b43c8bf32e20a8dbe9c6e4351d032a855edd62d5cc246cd31bb4d4ee73849b7e",
+     "source_in_s": 585.0,
+     "source_out_s": 586.656
+    }
+   ]
+  },
+  {
+   "take": "31513b4d1fec1c609902b80726e4ea02d3a7b9a53b63e38a723cd1278e11bad6",
+   "take_in_s": 75.667,
+   "take_out_s": 79.633,
+   "seconds": 3.967,
+   "picks": [
+    {
+     "file": "b43c8bf32e20a8dbe9c6e4351d032a855edd62d5cc246cd31bb4d4ee73849b7e",
+     "source_in_s": 586.656,
+     "source_out_s": 592.483
+    }
+   ]
+  },
+  {
+   "take": "31513b4d1fec1c609902b80726e4ea02d3a7b9a53b63e38a723cd1278e11bad6",
+   "take_in_s": 83.933,
+   "take_out_s": 83.945,
+   "seconds": 0.011,
+   "picks": [
+    {
+     "file": "b43c8bf32e20a8dbe9c6e4351d032a855edd62d5cc246cd31bb4d4ee73849b7e",
+     "source_in_s": 592.483,
+     "source_out_s": 592.5
+    }
+   ]
+  },
+  {
+   "take": "31513b4d1fec1c609902b80726e4ea02d3a7b9a53b63e38a723cd1278e11bad6",
+   "take_in_s": 83.945,
+   "take_out_s": 87.7,
+   "seconds": 3.755,
+   "picks": [
+    {
+     "file": "16cd3cf010d27ff8c69fa4ee6b4bb0fcc8f9d07187b70e1bcaad4cb9c826fa08",
+     "source_in_s": 902.5,
+     "source_out_s": 904.492
+    }
+   ]
+  },
+  {
+   "take": "31513b4d1fec1c609902b80726e4ea02d3a7b9a53b63e38a723cd1278e11bad6",
+   "take_in_s": 87.7,
+   "take_out_s": 87.715,
+   "seconds": 0.015,
+   "picks": [
+    {
+     "file": "16cd3cf010d27ff8c69fa4ee6b4bb0fcc8f9d07187b70e1bcaad4cb9c826fa08",
+     "source_in_s": 904.492,
+     "source_out_s": 904.5
+    }
+   ]
+  },
+  {
+   "take": "31513b4d1fec1c609902b80726e4ea02d3a7b9a53b63e38a723cd1278e11bad6",
+   "take_in_s": 87.715,
+   "take_out_s": 90.851,
+   "seconds": 3.136,
+   "picks": [
+    {
+     "file": "16cd3cf010d27ff8c69fa4ee6b4bb0fcc8f9d07187b70e1bcaad4cb9c826fa08",
+     "source_in_s": 917.0,
+     "source_out_s": 922.0
+    }
+   ]
+  },
+  {
+   "take": "31513b4d1fec1c609902b80726e4ea02d3a7b9a53b63e38a723cd1278e11bad6",
+   "take_in_s": 90.851,
+   "take_out_s": 90.867,
+   "seconds": 0.015,
+   "picks": [
+    {
+     "file": "16cd3cf010d27ff8c69fa4ee6b4bb0fcc8f9d07187b70e1bcaad4cb9c826fa08",
+     "source_in_s": 911.0,
+     "source_out_s": 911.01
+    }
+   ]
+  },
+  {
+   "take": "31513b4d1fec1c609902b80726e4ea02d3a7b9a53b63e38a723cd1278e11bad6",
+   "take_in_s": 96.9,
+   "take_out_s": 102.857,
+   "seconds": 5.957,
+   "picks": [
+    {
+     "file": "16cd3cf010d27ff8c69fa4ee6b4bb0fcc8f9d07187b70e1bcaad4cb9c826fa08",
+     "source_in_s": 911.01,
+     "source_out_s": 915.0
+    }
+   ]
+  },
+  {
+   "take": "31513b4d1fec1c609902b80726e4ea02d3a7b9a53b63e38a723cd1278e11bad6",
+   "take_in_s": 102.857,
+   "take_out_s": 102.867,
+   "seconds": 0.009,
+   "picks": [
+    {
+     "file": "75e8eec70640f16dd0cdbd04235d6d0e5325ad93674410303d1f19e3c6ea5b07",
+     "source_in_s": 273.0,
+     "source_out_s": 273.005
+    }
+   ]
+  },
+  {
+   "take": "31513b4d1fec1c609902b80726e4ea02d3a7b9a53b63e38a723cd1278e11bad6",
+   "take_in_s": 102.867,
+   "take_out_s": 106.728,
+   "seconds": 3.861,
+   "picks": [
+    {
+     "file": "75e8eec70640f16dd0cdbd04235d6d0e5325ad93674410303d1f19e3c6ea5b07",
+     "source_in_s": 273.005,
+     "source_out_s": 275.0
+    }
+   ]
+  },
+  {
+   "take": "31513b4d1fec1c609902b80726e4ea02d3a7b9a53b63e38a723cd1278e11bad6",
+   "take_in_s": 106.728,
+   "take_out_s": 106.733,
+   "seconds": 0.005,
+   "picks": [
+    {
+     "file": "75e8eec70640f16dd0cdbd04235d6d0e5325ad93674410303d1f19e3c6ea5b07",
+     "source_in_s": 270.0,
+     "source_out_s": 270.003
+    }
+   ]
+  },
+  {
+   "take": "31513b4d1fec1c609902b80726e4ea02d3a7b9a53b63e38a723cd1278e11bad6",
+   "take_in_s": 106.733,
+   "take_out_s": 110.565,
+   "seconds": 3.832,
+   "picks": [
+    {
+     "file": "75e8eec70640f16dd0cdbd04235d6d0e5325ad93674410303d1f19e3c6ea5b07",
+     "source_in_s": 270.003,
+     "source_out_s": 272.5
+    }
+   ]
+  },
+  {
+   "take": "31513b4d1fec1c609902b80726e4ea02d3a7b9a53b63e38a723cd1278e11bad6",
+   "take_in_s": 110.565,
+   "take_out_s": 110.567,
+   "seconds": 0.002,
+   "picks": [
+    {
+     "file": "75e8eec70640f16dd0cdbd04235d6d0e5325ad93674410303d1f19e3c6ea5b07",
+     "source_in_s": 227.033,
+     "source_out_s": 227.034
+    }
+   ]
+  },
+  {
+   "take": "31513b4d1fec1c609902b80726e4ea02d3a7b9a53b63e38a723cd1278e11bad6",
+   "take_in_s": 110.567,
+   "take_out_s": 113.902,
+   "seconds": 3.335,
+   "picks": [
+    {
+     "file": "75e8eec70640f16dd0cdbd04235d6d0e5325ad93674410303d1f19e3c6ea5b07",
+     "source_in_s": 227.034,
+     "source_out_s": 228.217
+    }
+   ]
+  },
+  {
+   "take": "31513b4d1fec1c609902b80726e4ea02d3a7b9a53b63e38a723cd1278e11bad6",
+   "take_in_s": 132.445,
+   "take_out_s": 135.533,
+   "seconds": 3.088,
+   "picks": [
+    {
+     "file": "d4dd0358b0b637502b1d7768eb9a26bcfbdf70ad7f095a5e6dfe4a7dcd4f79b9",
+     "source_in_s": 365.033,
+     "source_out_s": 371.005
+    }
+   ]
+  },
+  {
+   "take": "84406b1c0d7ba502931fb27cc72cc550a1ac9aea6808d6e6ceed425b14b45dfd",
+   "take_in_s": 11.5,
+   "take_out_s": 11.515,
+   "seconds": 0.015,
+   "picks": [
+    {
+     "file": "d4dd0358b0b637502b1d7768eb9a26bcfbdf70ad7f095a5e6dfe4a7dcd4f79b9",
+     "source_in_s": 371.005,
+     "source_out_s": 371.033
+    }
+   ]
+  },
+  {
+   "take": "84406b1c0d7ba502931fb27cc72cc550a1ac9aea6808d6e6ceed425b14b45dfd",
+   "take_in_s": 42.997,
+   "take_out_s": 45.967,
+   "seconds": 2.97,
+   "picks": [
+    {
+     "file": "b43c8bf32e20a8dbe9c6e4351d032a855edd62d5cc246cd31bb4d4ee73849b7e",
+     "source_in_s": 785.538,
+     "source_out_s": 788.994
+    }
+   ]
+  },
+  {
+   "take": "84406b1c0d7ba502931fb27cc72cc550a1ac9aea6808d6e6ceed425b14b45dfd",
+   "take_in_s": 71.881,
+   "take_out_s": 74.183,
+   "seconds": 2.302,
+   "picks": [
+    {
+     "file": "b43c8bf32e20a8dbe9c6e4351d032a855edd62d5cc246cd31bb4d4ee73849b7e",
+     "source_in_s": 15.033,
+     "source_out_s": 19.033
+    }
+   ]
+  },
+  {
+   "take": "84406b1c0d7ba502931fb27cc72cc550a1ac9aea6808d6e6ceed425b14b45dfd",
+   "take_in_s": 74.183,
+   "take_out_s": 77.519,
+   "seconds": 3.337,
+   "picks": [
+    {
+     "file": "b43c8bf32e20a8dbe9c6e4351d032a855edd62d5cc246cd31bb4d4ee73849b7e",
+     "source_in_s": 615.0,
+     "source_out_s": 620.941
+    }
+   ]
+  },
+  {
+   "take": "84406b1c0d7ba502931fb27cc72cc550a1ac9aea6808d6e6ceed425b14b45dfd",
+   "take_in_s": 129.443,
+   "take_out_s": 131.845,
+   "seconds": 2.402,
+   "picks": [
+    {
+     "file": "75e8eec70640f16dd0cdbd04235d6d0e5325ad93674410303d1f19e3c6ea5b07",
+     "source_in_s": 73.554,
+     "source_out_s": 75.018
+    }
+   ]
+  },
+  {
+   "take": "84406b1c0d7ba502931fb27cc72cc550a1ac9aea6808d6e6ceed425b14b45dfd",
+   "take_in_s": 131.845,
+   "take_out_s": 134.2,
+   "seconds": 2.355,
+   "picks": [
+    {
+     "file": "75e8eec70640f16dd0cdbd04235d6d0e5325ad93674410303d1f19e3c6ea5b07",
+     "source_in_s": 75.024,
+     "source_out_s": 77.982
+    }
+   ]
+  },
+  {
+   "take": "84406b1c0d7ba502931fb27cc72cc550a1ac9aea6808d6e6ceed425b14b45dfd",
+   "take_in_s": 134.2,
+   "take_out_s": 134.214,
+   "seconds": 0.014,
+   "picks": [
+    {
+     "file": "75e8eec70640f16dd0cdbd04235d6d0e5325ad93674410303d1f19e3c6ea5b07",
+     "source_in_s": 77.982,
+     "source_out_s": 78.0
+    }
+   ]
+  },
+  {
+   "take": "84406b1c0d7ba502931fb27cc72cc550a1ac9aea6808d6e6ceed425b14b45dfd",
+   "take_in_s": 134.214,
+   "take_out_s": 137.584,
+   "seconds": 3.37,
+   "picks": [
+    {
+     "file": "75e8eec70640f16dd0cdbd04235d6d0e5325ad93674410303d1f19e3c6ea5b07",
+     "source_in_s": 65.0,
+     "source_out_s": 66.078
+    }
+   ]
+  },
+  {
+   "take": "84406b1c0d7ba502931fb27cc72cc550a1ac9aea6808d6e6ceed425b14b45dfd",
+   "take_in_s": 137.584,
+   "take_out_s": 137.6,
+   "seconds": 0.016,
+   "picks": [
+    {
+     "file": "75e8eec70640f16dd0cdbd04235d6d0e5325ad93674410303d1f19e3c6ea5b07",
+     "source_in_s": 296.0,
+     "source_out_s": 296.007
+    }
+   ]
+  },
+  {
+   "take": "84406b1c0d7ba502931fb27cc72cc550a1ac9aea6808d6e6ceed425b14b45dfd",
+   "take_in_s": 137.6,
+   "take_out_s": 140.353,
+   "seconds": 2.753,
+   "picks": [
+    {
+     "file": "75e8eec70640f16dd0cdbd04235d6d0e5325ad93674410303d1f19e3c6ea5b07",
+     "source_in_s": 296.007,
+     "source_out_s": 297.18
+    }
+   ]
+  },
+  {
+   "take": "84406b1c0d7ba502931fb27cc72cc550a1ac9aea6808d6e6ceed425b14b45dfd",
+   "take_in_s": 140.353,
+   "take_out_s": 140.367,
+   "seconds": 0.013,
+   "picks": [
+    {
+     "file": "75e8eec70640f16dd0cdbd04235d6d0e5325ad93674410303d1f19e3c6ea5b07",
+     "source_in_s": 67.0,
+     "source_out_s": 67.012
+    }
+   ]
+  },
+  {
+   "take": "84406b1c0d7ba502931fb27cc72cc550a1ac9aea6808d6e6ceed425b14b45dfd",
+   "take_in_s": 155.7,
+   "take_out_s": 161.126,
+   "seconds": 5.426,
+   "picks": [
+    {
+     "file": "75e8eec70640f16dd0cdbd04235d6d0e5325ad93674410303d1f19e3c6ea5b07",
+     "source_in_s": 67.012,
+     "source_out_s": 72.0
+    }
+   ]
+  },
+  {
+   "take": "84406b1c0d7ba502931fb27cc72cc550a1ac9aea6808d6e6ceed425b14b45dfd",
+   "take_in_s": 161.126,
+   "take_out_s": 161.133,
+   "seconds": 0.008,
+   "picks": [
+    {
+     "file": "75e8eec70640f16dd0cdbd04235d6d0e5325ad93674410303d1f19e3c6ea5b07",
+     "source_in_s": 307.967,
+     "source_out_s": 307.99
+    }
+   ]
+  },
+  {
+   "take": "84406b1c0d7ba502931fb27cc72cc550a1ac9aea6808d6e6ceed425b14b45dfd",
+   "take_in_s": 162.833,
+   "take_out_s": 165.528,
+   "seconds": 2.695,
+   "picks": [
+    {
+     "file": "75e8eec70640f16dd0cdbd04235d6d0e5325ad93674410303d1f19e3c6ea5b07",
+     "source_in_s": 307.99,
+     "source_out_s": 315.967
+    }
+   ]
+  },
+  {
+   "take": "84406b1c0d7ba502931fb27cc72cc550a1ac9aea6808d6e6ceed425b14b45dfd",
+   "take_in_s": 165.528,
+   "take_out_s": 165.533,
+   "seconds": 0.005,
+   "picks": [
+    {
+     "file": "75e8eec70640f16dd0cdbd04235d6d0e5325ad93674410303d1f19e3c6ea5b07",
+     "source_in_s": 340.0,
+     "source_out_s": 340.007
+    }
+   ]
+  },
+  {
+   "take": "84406b1c0d7ba502931fb27cc72cc550a1ac9aea6808d6e6ceed425b14b45dfd",
+   "take_in_s": 165.533,
+   "take_out_s": 169.767,
+   "seconds": 4.233,
+   "picks": [
+    {
+     "file": "75e8eec70640f16dd0cdbd04235d6d0e5325ad93674410303d1f19e3c6ea5b07",
+     "source_in_s": 340.007,
+     "source_out_s": 346.107
+    }
+   ]
+  },
+  {
+   "take": "84406b1c0d7ba502931fb27cc72cc550a1ac9aea6808d6e6ceed425b14b45dfd",
+   "take_in_s": 169.767,
+   "take_out_s": 172.467,
+   "seconds": 2.7,
+   "picks": [
+    {
+     "file": "75e8eec70640f16dd0cdbd04235d6d0e5325ad93674410303d1f19e3c6ea5b07",
+     "source_in_s": 346.107,
+     "source_out_s": 349.997
+    }
+   ]
+  },
+  {
+   "take": "84406b1c0d7ba502931fb27cc72cc550a1ac9aea6808d6e6ceed425b14b45dfd",
+   "take_in_s": 183.233,
+   "take_out_s": 183.235,
+   "seconds": 0.002,
+   "picks": [
+    {
+     "file": "75e8eec70640f16dd0cdbd04235d6d0e5325ad93674410303d1f19e3c6ea5b07",
+     "source_in_s": 349.997,
+     "source_out_s": 350.0
+    }
+   ]
+  },
+  {
+   "take": "84406b1c0d7ba502931fb27cc72cc550a1ac9aea6808d6e6ceed425b14b45dfd",
+   "take_in_s": 192.344,
+   "take_out_s": 192.367,
+   "seconds": 0.022,
+   "picks": [
+    {
+     "file": "75e8eec70640f16dd0cdbd04235d6d0e5325ad93674410303d1f19e3c6ea5b07",
+     "source_in_s": 133.96,
+     "source_out_s": 133.987
+    }
+   ]
+  },
+  {
+   "take": "aeed540c35df0b78f45ddaf1ba236c2f21f23093e52c64d3a1192f616a28e780",
+   "take_in_s": 16.267,
+   "take_out_s": 16.278,
+   "seconds": 0.011,
+   "picks": [
+    {
+     "file": "75e8eec70640f16dd0cdbd04235d6d0e5325ad93674410303d1f19e3c6ea5b07",
+     "source_in_s": 133.987,
+     "source_out_s": 134.0
+    }
+   ]
+  },
+  {
+   "take": "1a980f99d7ff5e081efad677a4ce2d307b0f981c36a23cdd92324f1a00da9435",
+   "take_in_s": 15.802,
+   "take_out_s": 15.835,
+   "seconds": 0.033,
+   "picks": [
+    {
+     "file": "75e8eec70640f16dd0cdbd04235d6d0e5325ad93674410303d1f19e3c6ea5b07",
+     "source_in_s": 362.0,
+     "source_out_s": 362.041
+    }
+   ]
+  },
+  {
+   "take": "1a980f99d7ff5e081efad677a4ce2d307b0f981c36a23cdd92324f1a00da9435",
+   "take_in_s": 56.366,
+   "take_out_s": 59.936,
+   "seconds": 3.57,
+   "picks": [
+    {
+     "file": "b43c8bf32e20a8dbe9c6e4351d032a855edd62d5cc246cd31bb4d4ee73849b7e",
+     "source_in_s": 121.211,
+     "source_out_s": 122.907
+    }
+   ]
+  },
+  {
+   "take": "1a980f99d7ff5e081efad677a4ce2d307b0f981c36a23cdd92324f1a00da9435",
+   "take_in_s": 63.573,
+   "take_out_s": 66.633,
+   "seconds": 3.06,
+   "picks": [
+    {
+     "file": "75e8eec70640f16dd0cdbd04235d6d0e5325ad93674410303d1f19e3c6ea5b07",
+     "source_in_s": 388.167,
+     "source_out_s": 391.988
+    }
+   ]
+  },
+  {
+   "take": "1a980f99d7ff5e081efad677a4ce2d307b0f981c36a23cdd92324f1a00da9435",
+   "take_in_s": 66.633,
+   "take_out_s": 66.643,
+   "seconds": 0.009,
+   "picks": [
+    {
+     "file": "75e8eec70640f16dd0cdbd04235d6d0e5325ad93674410303d1f19e3c6ea5b07",
+     "source_in_s": 391.988,
+     "source_out_s": 392.0
+    }
+   ]
+  },
+  {
+   "take": "1a980f99d7ff5e081efad677a4ce2d307b0f981c36a23cdd92324f1a00da9435",
+   "take_in_s": 66.643,
+   "take_out_s": 66.71,
+   "seconds": 0.067,
+   "picks": [
+    {
+     "file": "b43c8bf32e20a8dbe9c6e4351d032a855edd62d5cc246cd31bb4d4ee73849b7e",
+     "source_in_s": 109.5,
+     "source_out_s": 109.537
+    }
+   ]
+  },
+  {
+   "take": "1a980f99d7ff5e081efad677a4ce2d307b0f981c36a23cdd92324f1a00da9435",
+   "take_in_s": 101.834,
+   "take_out_s": 108.367,
+   "seconds": 6.532,
+   "picks": [
+    {
+     "file": "b43c8bf32e20a8dbe9c6e4351d032a855edd62d5cc246cd31bb4d4ee73849b7e",
+     "source_in_s": 942.425,
+     "source_out_s": 949.991
+    }
+   ]
+  },
+  {
+   "take": "1a980f99d7ff5e081efad677a4ce2d307b0f981c36a23cdd92324f1a00da9435",
+   "take_in_s": 108.367,
+   "take_out_s": 108.374,
+   "seconds": 0.007,
+   "picks": [
+    {
+     "file": "b43c8bf32e20a8dbe9c6e4351d032a855edd62d5cc246cd31bb4d4ee73849b7e",
+     "source_in_s": 949.991,
+     "source_out_s": 950.0
+    }
+   ]
+  },
+  {
+   "take": "1a980f99d7ff5e081efad677a4ce2d307b0f981c36a23cdd92324f1a00da9435",
+   "take_in_s": 108.374,
+   "take_out_s": 110.9,
+   "seconds": 2.526,
+   "picks": [
+    {
+     "file": "75e8eec70640f16dd0cdbd04235d6d0e5325ad93674410303d1f19e3c6ea5b07",
+     "source_in_s": 406.0,
+     "source_out_s": 409.984
+    }
+   ]
+  },
+  {
+   "take": "1a980f99d7ff5e081efad677a4ce2d307b0f981c36a23cdd92324f1a00da9435",
+   "take_in_s": 110.9,
+   "take_out_s": 110.91,
+   "seconds": 0.01,
+   "picks": [
+    {
+     "file": "75e8eec70640f16dd0cdbd04235d6d0e5325ad93674410303d1f19e3c6ea5b07",
+     "source_in_s": 409.984,
+     "source_out_s": 410.0
+    }
+   ]
+  },
+  {
+   "take": "1a980f99d7ff5e081efad677a4ce2d307b0f981c36a23cdd92324f1a00da9435",
+   "take_in_s": 110.91,
+   "take_out_s": 115.715,
+   "seconds": 4.805,
+   "picks": [
+    {
+     "file": "75e8eec70640f16dd0cdbd04235d6d0e5325ad93674410303d1f19e3c6ea5b07",
+     "source_in_s": 392.0,
+     "source_out_s": 394.959
+    }
+   ]
+  },
+  {
+   "take": "1a980f99d7ff5e081efad677a4ce2d307b0f981c36a23cdd92324f1a00da9435",
+   "take_in_s": 131.991,
+   "take_out_s": 136.529,
+   "seconds": 4.538,
+   "picks": [
+    {
+     "file": "75e8eec70640f16dd0cdbd04235d6d0e5325ad93674410303d1f19e3c6ea5b07",
+     "source_in_s": 374.114,
+     "source_out_s": 378.0
+    }
+   ]
+  },
+  {
+   "take": "1a980f99d7ff5e081efad677a4ce2d307b0f981c36a23cdd92324f1a00da9435",
+   "take_in_s": 136.529,
+   "take_out_s": 136.533,
+   "seconds": 0.004,
+   "picks": [
+    {
+     "file": "b43c8bf32e20a8dbe9c6e4351d032a855edd62d5cc246cd31bb4d4ee73849b7e",
+     "source_in_s": 116.033,
+     "source_out_s": 116.036
+    }
+   ]
+  },
+  {
+   "take": "1a980f99d7ff5e081efad677a4ce2d307b0f981c36a23cdd92324f1a00da9435",
+   "take_in_s": 136.533,
+   "take_out_s": 141.267,
+   "seconds": 4.733,
+   "picks": [
+    {
+     "file": "b43c8bf32e20a8dbe9c6e4351d032a855edd62d5cc246cd31bb4d4ee73849b7e",
+     "source_in_s": 116.036,
+     "source_out_s": 118.533
+    }
+   ]
+  },
+  {
+   "take": "1a980f99d7ff5e081efad677a4ce2d307b0f981c36a23cdd92324f1a00da9435",
+   "take_in_s": 141.267,
+   "take_out_s": 141.267,
+   "seconds": 0.001,
+   "picks": [
+    {
+     "file": "b43c8bf32e20a8dbe9c6e4351d032a855edd62d5cc246cd31bb4d4ee73849b7e",
+     "source_in_s": 118.533,
+     "source_out_s": 118.533
+    }
+   ]
+  },
+  {
+   "take": "1a980f99d7ff5e081efad677a4ce2d307b0f981c36a23cdd92324f1a00da9435",
+   "take_in_s": 141.267,
+   "take_out_s": 147.44,
+   "seconds": 6.173,
+   "picks": [
+    {
+     "file": "75e8eec70640f16dd0cdbd04235d6d0e5325ad93674410303d1f19e3c6ea5b07",
+     "source_in_s": 121.033,
+     "source_out_s": 127.922
+    }
+   ]
+  },
+  {
+   "take": "86cc722925ef95ad03da682c5e13110465569a90e9ff3b66edb9ea3a624a016f",
+   "take_in_s": 51.624,
+   "take_out_s": 56.195,
+   "seconds": 4.571,
+   "picks": [
+    {
+     "file": "16cd3cf010d27ff8c69fa4ee6b4bb0fcc8f9d07187b70e1bcaad4cb9c826fa08",
+     "source_in_s": 862.149,
+     "source_out_s": 868.95
+    }
+   ]
+  },
+  {
+   "take": "86cc722925ef95ad03da682c5e13110465569a90e9ff3b66edb9ea3a624a016f",
+   "take_in_s": 76.146,
+   "take_out_s": 78.949,
+   "seconds": 2.803,
+   "picks": [
+    {
+     "file": "75e8eec70640f16dd0cdbd04235d6d0e5325ad93674410303d1f19e3c6ea5b07",
+     "source_in_s": 436.033,
+     "source_out_s": 440.187
+    }
+   ]
+  },
+  {
+   "take": "86cc722925ef95ad03da682c5e13110465569a90e9ff3b66edb9ea3a624a016f",
+   "take_in_s": 83.954,
+   "take_out_s": 88.725,
+   "seconds": 4.771,
+   "picks": [
+    {
+     "file": "75e8eec70640f16dd0cdbd04235d6d0e5325ad93674410303d1f19e3c6ea5b07",
+     "source_in_s": 401.147,
+     "source_out_s": 403.471
+    }
+   ]
+  },
+  {
+   "take": "86cc722925ef95ad03da682c5e13110465569a90e9ff3b66edb9ea3a624a016f",
+   "take_in_s": 178.194,
+   "take_out_s": 178.2,
+   "seconds": 0.006,
+   "picks": [
+    {
+     "file": "75e8eec70640f16dd0cdbd04235d6d0e5325ad93674410303d1f19e3c6ea5b07",
+     "source_in_s": 165.833,
+     "source_out_s": 165.837
+    }
+   ]
+  },
+  {
+   "take": "86cc722925ef95ad03da682c5e13110465569a90e9ff3b66edb9ea3a624a016f",
+   "take_in_s": 178.2,
+   "take_out_s": 183.966,
+   "seconds": 5.766,
+   "picks": [
+    {
+     "file": "75e8eec70640f16dd0cdbd04235d6d0e5325ad93674410303d1f19e3c6ea5b07",
+     "source_in_s": 165.837,
+     "source_out_s": 169.033
+    }
+   ]
+  },
+  {
+   "take": "86cc722925ef95ad03da682c5e13110465569a90e9ff3b66edb9ea3a624a016f",
+   "take_in_s": 183.966,
+   "take_out_s": 183.967,
+   "seconds": 0.0,
+   "picks": [
+    {
+     "file": "75e8eec70640f16dd0cdbd04235d6d0e5325ad93674410303d1f19e3c6ea5b07",
+     "source_in_s": 109.0,
+     "source_out_s": 109.0
+    }
+   ]
+  },
+  {
+   "take": "86cc722925ef95ad03da682c5e13110465569a90e9ff3b66edb9ea3a624a016f",
+   "take_in_s": 183.967,
+   "take_out_s": 186.033,
+   "seconds": 2.067,
+   "picks": [
+    {
+     "file": "75e8eec70640f16dd0cdbd04235d6d0e5325ad93674410303d1f19e3c6ea5b07",
+     "source_in_s": 109.0,
+     "source_out_s": 110.998
+    }
+   ]
+  },
+  {
+   "take": "86cc722925ef95ad03da682c5e13110465569a90e9ff3b66edb9ea3a624a016f",
+   "take_in_s": 188.533,
+   "take_out_s": 188.535,
+   "seconds": 0.002,
+   "picks": [
+    {
+     "file": "75e8eec70640f16dd0cdbd04235d6d0e5325ad93674410303d1f19e3c6ea5b07",
+     "source_in_s": 110.998,
+     "source_out_s": 111.0
+    }
+   ]
+  },
+  {
+   "take": "86cc722925ef95ad03da682c5e13110465569a90e9ff3b66edb9ea3a624a016f",
+   "take_in_s": 188.535,
+   "take_out_s": 192.773,
+   "seconds": 4.238,
+   "picks": [
+    {
+     "file": "75e8eec70640f16dd0cdbd04235d6d0e5325ad93674410303d1f19e3c6ea5b07",
+     "source_in_s": 102.0,
+     "source_out_s": 108.585
+    }
+   ]
+  },
+  {
+   "take": "86cc722925ef95ad03da682c5e13110465569a90e9ff3b66edb9ea3a624a016f",
+   "take_in_s": 224.086,
+   "take_out_s": 224.32,
+   "seconds": 0.234,
+   "picks": [
+    {
+     "file": "75e8eec70640f16dd0cdbd04235d6d0e5325ad93674410303d1f19e3c6ea5b07",
+     "source_in_s": 136.691,
+     "source_out_s": 137.0
+    }
+   ]
+  },
+  {
+   "take": "86cc722925ef95ad03da682c5e13110465569a90e9ff3b66edb9ea3a624a016f",
+   "take_in_s": 224.32,
+   "take_out_s": 224.333,
+   "seconds": 0.013,
+   "picks": [
+    {
+     "file": "75e8eec70640f16dd0cdbd04235d6d0e5325ad93674410303d1f19e3c6ea5b07",
+     "source_in_s": 207.5,
+     "source_out_s": 207.512
+    }
+   ]
+  },
+  {
+   "take": "86cc722925ef95ad03da682c5e13110465569a90e9ff3b66edb9ea3a624a016f",
+   "take_in_s": 215.467,
+   "take_out_s": 219.424,
+   "seconds": 3.957,
+   "picks": [
+    {
+     "file": "75e8eec70640f16dd0cdbd04235d6d0e5325ad93674410303d1f19e3c6ea5b07",
+     "source_in_s": 207.512,
+     "source_out_s": 210.9
+    }
+   ]
+  },
+  {
+   "take": "44ca715d2d6ef78cc9c4d1fd6ad6288eabb7bb1000d1046b560c35482667c35d",
+   "take_in_s": 15.605,
+   "take_out_s": 18.307,
+   "seconds": 2.703,
+   "picks": [
+    {
+     "file": "b43c8bf32e20a8dbe9c6e4351d032a855edd62d5cc246cd31bb4d4ee73849b7e",
+     "source_in_s": 366.61,
+     "source_out_s": 370.504
+    }
+   ]
+  },
+  {
+   "take": "44ca715d2d6ef78cc9c4d1fd6ad6288eabb7bb1000d1046b560c35482667c35d",
+   "take_in_s": 39.792,
+   "take_out_s": 42.194,
+   "seconds": 2.402,
+   "picks": [
+    {
+     "file": "75e8eec70640f16dd0cdbd04235d6d0e5325ad93674410303d1f19e3c6ea5b07",
+     "source_in_s": 190.715,
+     "source_out_s": 193.253
+    }
+   ]
+  },
+  {
+   "take": "de26bcb8f3a8f94892fb593a02a759ed06890bbacb535037e82f5a46a55f27e6",
+   "take_in_s": 2.007,
+   "take_out_s": 5.1,
+   "seconds": 3.093,
+   "picks": [
+    {
+     "file": "d4dd0358b0b637502b1d7768eb9a26bcfbdf70ad7f095a5e6dfe4a7dcd4f79b9",
+     "source_in_s": 93.0,
+     "source_out_s": 99.179
+    }
+   ]
+  },
+  {
+   "take": "de26bcb8f3a8f94892fb593a02a759ed06890bbacb535037e82f5a46a55f27e6",
+   "take_in_s": 5.1,
+   "take_out_s": 5.111,
+   "seconds": 0.011,
+   "picks": [
+    {
+     "file": "d4dd0358b0b637502b1d7768eb9a26bcfbdf70ad7f095a5e6dfe4a7dcd4f79b9",
+     "source_in_s": 99.179,
+     "source_out_s": 99.2
+    }
+   ]
+  },
+  {
+   "take": "de26bcb8f3a8f94892fb593a02a759ed06890bbacb535037e82f5a46a55f27e6",
+   "take_in_s": 5.111,
+   "take_out_s": 9.1,
+   "seconds": 3.989,
+   "picks": [
+    {
+     "file": "75e8eec70640f16dd0cdbd04235d6d0e5325ad93674410303d1f19e3c6ea5b07",
+     "source_in_s": 275.0,
+     "source_out_s": 282.971
+    }
+   ]
+  },
+  {
+   "take": "de26bcb8f3a8f94892fb593a02a759ed06890bbacb535037e82f5a46a55f27e6",
+   "take_in_s": 9.1,
+   "take_out_s": 9.115,
+   "seconds": 0.015,
+   "picks": [
+    {
+     "file": "75e8eec70640f16dd0cdbd04235d6d0e5325ad93674410303d1f19e3c6ea5b07",
+     "source_in_s": 282.971,
+     "source_out_s": 283.0
+    }
+   ]
+  },
+  {
+   "take": "de26bcb8f3a8f94892fb593a02a759ed06890bbacb535037e82f5a46a55f27e6",
+   "take_in_s": 9.115,
+   "take_out_s": 12.251,
+   "seconds": 3.136,
+   "picks": [
+    {
+     "file": "d4dd0358b0b637502b1d7768eb9a26bcfbdf70ad7f095a5e6dfe4a7dcd4f79b9",
+     "source_in_s": 314.0,
+     "source_out_s": 316.9
+    }
+   ]
+  },
+  {
+   "take": "de26bcb8f3a8f94892fb593a02a759ed06890bbacb535037e82f5a46a55f27e6",
+   "take_in_s": 16.889,
+   "take_out_s": 16.9,
+   "seconds": 0.011,
+   "picks": [
+    {
+     "file": "d4dd0358b0b637502b1d7768eb9a26bcfbdf70ad7f095a5e6dfe4a7dcd4f79b9",
+     "source_in_s": 343.0,
+     "source_out_s": 343.018
+    }
+   ]
+  },
+  {
+   "take": "de26bcb8f3a8f94892fb593a02a759ed06890bbacb535037e82f5a46a55f27e6",
+   "take_in_s": 16.9,
+   "take_out_s": 21.694,
+   "seconds": 4.794,
+   "picks": [
+    {
+     "file": "d4dd0358b0b637502b1d7768eb9a26bcfbdf70ad7f095a5e6dfe4a7dcd4f79b9",
+     "source_in_s": 343.018,
+     "source_out_s": 350.9
+    }
+   ]
+  },
+  {
+   "take": "de26bcb8f3a8f94892fb593a02a759ed06890bbacb535037e82f5a46a55f27e6",
+   "take_in_s": 21.694,
+   "take_out_s": 21.7,
+   "seconds": 0.006,
+   "picks": [
+    {
+     "file": "b43c8bf32e20a8dbe9c6e4351d032a855edd62d5cc246cd31bb4d4ee73849b7e",
+     "source_in_s": 810.0,
+     "source_out_s": 810.012
+    }
+   ]
+  },
+  {
+   "take": "de26bcb8f3a8f94892fb593a02a759ed06890bbacb535037e82f5a46a55f27e6",
+   "take_in_s": 21.7,
+   "take_out_s": 27.166,
+   "seconds": 5.466,
+   "picks": [
+    {
+     "file": "b43c8bf32e20a8dbe9c6e4351d032a855edd62d5cc246cd31bb4d4ee73849b7e",
+     "source_in_s": 810.012,
+     "source_out_s": 820.933
+    }
+   ]
+  }
+ ]
+}

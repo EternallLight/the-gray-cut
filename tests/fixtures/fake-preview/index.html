@@ -1,0 +1,45 @@
+<!doctype html>
+<html>
+  <head>
+    <meta charset="utf-8" />
+    <title>Fake graphics preview</title>
+  </head>
+  <body>
+    <div id="frame"></div>
+    <script>
+      const query = new URLSearchParams(location.search);
+      const scene = query.get("scene") ?? "";
+      const messages = [];
+      let generation = Date.now();
+      const post = (message) => {
+        messages.push(message);
+        window.webkit?.messageHandlers?.graycut?.postMessage(message);
+      };
+      const painted = (then) => requestAnimationFrame(() => requestAnimationFrame(then));
+      const info = () => ({ scene, durationInFrames: 120, fps: 60, usesWebGL: false, slug: query.get("slug") ?? "demo-video", generation });
+      window.graycutPreview = {
+        messages,
+        scenes: scene ? [scene] : [],
+        get info() {
+          return info();
+        },
+        seek: (frame, asked) =>
+          asked !== generation
+            ? Promise.reject(new Error("stale generation"))
+            : new Promise((resolve) => {
+                document.getElementById("frame").textContent = `${scene} frame ${frame}`;
+                painted(() => {
+                  post({ type: "painted", generation: asked, frame, usesWebGL: false });
+                  resolve();
+                });
+              }),
+        reload: () => {
+          generation += 1;
+          painted(() => post({ type: "reloaded", generation }));
+        },
+      };
+      if (scene) painted(() => post({ type: "ready", ...info() }));
+      else post({ type: "error", message: `unknown scene ${scene}` });
+    </script>
+  </body>
+</html>

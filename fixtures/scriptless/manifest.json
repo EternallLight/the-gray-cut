@@ -1,0 +1,88 @@
+{
+  "name": "scriptless",
+  "script_path": null,
+  "media_dir": "/footage/BMAD Loops/talking test",
+  "take_count": 4,
+  "asr_engine": "local",
+  "asr_model": "mlx-community/whisper-large-v3-turbo",
+  "asr_prompt": "",
+  "note": "Script-free fixture. 4 unscripted ad-hoc takes, no teleprompter and no script; script_path is null by design. Local MLX Whisper turbo ASR cache committed under asr/.",
+  "media": [
+    {
+      "duration_s": 75.968,
+      "size_bytes": 379516341,
+      "video": {
+        "codec": "h264",
+        "width": 3840,
+        "height": 2160,
+        "r_frame_rate": "30000/1001",
+        "avg_frame_rate": "30000/1001"
+      },
+      "audio": {
+        "codec": "aac",
+        "sample_rate": "48000",
+        "channels": 2
+      },
+      "path": "/footage/BMAD Loops/talking test/1.mp4",
+      "filename": "1.mp4",
+      "sha256": "e7ba3ed4a8586fd000acb5d5392e18fec6c605b03bb78d7a74ec9970a15fbdf4"
+    },
+    {
+      "duration_s": 144.682,
+      "size_bytes": 723882100,
+      "video": {
+        "codec": "h264",
+        "width": 3840,
+        "height": 2160,
+        "r_frame_rate": "30000/1001",
+        "avg_frame_rate": "30000/1001"
+      },
+      "audio": {
+        "codec": "aac",
+        "sample_rate": "48000",
+        "channels": 2
+      },
+      "path": "/footage/BMAD Loops/talking test/2.mp4",
+      "filename": "2.mp4",
+      "sha256": "4f82e06649b5daf60d32776f1f4642a5de0c74d42765e88f2fc11620fae678d1"
+    },
+    {
+      "duration_s": 84.245,
+      "size_bytes": 420673889,
+      "video": {
+        "codec": "h264",
+        "width": 3840,
+        "height": 2160,
+        "r_frame_rate": "30000/1001",
+        "avg_frame_rate": "30000/1001"
+      },
+      "audio": {
+        "codec": "aac",
+        "sample_rate": "48000",
+        "channels": 2
+      },
+      "path": "/footage/BMAD Loops/talking test/3.mp4",
+      "filename": "3.mp4",
+      "sha256": "9ad92f2e4b68100d834d9be5121a58f71a2203910319ce0bf19f320fb6160183"
+    },
+    {
+      "duration_s": 365.098,
+      "size_bytes": 1833103034,
+      "video": {
+        "codec": "h264",
+        "width": 3840,
+        "height": 2160,
+        "r_frame_rate": "30000/1001",
+        "avg_frame_rate": "30000/1001"
+      },
+      "audio": {
+        "codec": "aac",
+        "sample_rate": "48000",
+        "channels": 2
+      },
+      "path": "/footage/BMAD Loops/talking test/4.mp4",
+      "filename": "4.mp4",
+      "sha256": "6b929a748b90f029980f8c0b6b3a126c3c26b04cf2e35ec0226480eae4c80ede"
+    }
+  ]
+}

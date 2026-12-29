@@ -1,0 +1,199 @@
+{
+  "name": "grill-me-codex",
+  "script_path": "/scripts/grill-me-codex/script.md",
+  "media_dir": "/footage/Grill Me Codex/talking head",
+  "take_count": 10,
+  "note": "Secondary fixture. 10 takes: 9 numbered + 'fable rerecorded.mp4' appended LAST (the input order the overnight validation used \u2014 excluding it leaves a 22-span coverage hole; media list order is authoritative).",
+  "media": [
+    {
+      "duration_s": 81.933,
+      "size_bytes": 145202127,
+      "video": {
+        "codec": "hevc",
+        "width": 1920,
+        "height": 1080,
+        "r_frame_rate": "30/1",
+        "avg_frame_rate": "5899200/196643"
+      },
+      "audio": {
+        "codec": "aac",
+        "sample_rate": "48000",
+        "channels": 1
+      },
+      "path": "/footage/Grill Me Codex/talking head/1.mp4",
+      "filename": "1.mp4",
+      "sha256": "734982f1ab4cdede8a9c3e9d373cc9d7a3d35296e3a4d3099dd63b4e62ec5df4"
+    },
+    {
+      "duration_s": 103.3,
+      "size_bytes": 155355080,
+      "video": {
+        "codec": "hevc",
+        "width": 1920,
+        "height": 1080,
+        "r_frame_rate": "30/1",
+        "avg_frame_rate": "1859400/61981"
+      },
+      "audio": {
+        "codec": "aac",
+        "sample_rate": "48000",
+        "channels": 1
+      },
+      "path": "/footage/Grill Me Codex/talking head/2.mp4",
+      "filename": "2.mp4",
+      "sha256": "57c4a00ef1bcc7afd19b51c9e9fc8d9baacb0dbc86e816e8d6faa764653f103a"
+    },
+    {
+      "duration_s": 203.735,
+      "size_bytes": 325624975,
+      "video": {
+        "codec": "hevc",
+        "width": 1920,
+        "height": 1080,
+        "r_frame_rate": "30/1",
+        "avg_frame_rate": "7334400/244483"
+      },
+      "audio": {
+        "codec": "aac",
+        "sample_rate": "48000",
+        "channels": 1
+      },
+      "path": "/footage/Grill Me Codex/talking head/3.mp4",
+      "filename": "3.mp4",
+      "sha256": "5384331e041847da51206c3b92961d5ce125ee725c404b8eaf88e05406a6bc65"
+    },
+    {
+      "duration_s": 187.935,
+      "size_bytes": 310438463,
+      "video": {
+        "codec": "hevc",
+        "width": 1920,
+        "height": 1080,
+        "r_frame_rate": "30/1",
+        "avg_frame_rate": "6765600/225523"
+      },
+      "audio": {
+        "codec": "aac",
+        "sample_rate": "48000",
+        "channels": 1
+      },
+      "path": "/footage/Grill Me Codex/talking head/4.mp4",
+      "filename": "4.mp4",
+      "sha256": "64916cc8afbb246d0e2b3fa371b8b478c8ab315be8c1d14dc626596a8a33ec60"
+    },
+    {
+      "duration_s": 239.897,
+      "size_bytes": 422847343,
+      "video": {
+        "codec": "hevc",
+        "width": 1920,
+        "height": 1080,
+        "r_frame_rate": "30/1",
+        "avg_frame_rate": "4318200/143939"
+      },
+      "audio": {
+        "codec": "aac",
+        "sample_rate": "48000",
+        "channels": 1
+      },
+      "path": "/footage/Grill Me Codex/talking head/5.mp4",
+      "filename": "5.mp4",
+      "sha256": "0cd72abad76f1acd30a5fddd1ded4590309b4298f25df45fd56caff5a9199eae"
+    },
+    {
+      "duration_s": 170.468,
+      "size_bytes": 290195259,
+      "video": {
+        "codec": "hevc",
+        "width": 1920,
+        "height": 1080,
+        "r_frame_rate": "30/1",
+        "avg_frame_rate": "163648/5455"
+      },
+      "audio": {
+        "codec": "aac",
+        "sample_rate": "48000",
+        "channels": 1
+      },
+      "path": "/footage/Grill Me Codex/talking head/6.mp4",
+      "filename": "6.mp4",
+      "sha256": "6d17af71c84ac8700577612c5ca3495443b28d7bcedb9cc8a5ff54ae85efd855"
+    },
+    {
+      "duration_s": 226.868,
+      "size_bytes": 376855631,
+      "video": {
+        "codec": "hevc",
+        "width": 1920,
+        "height": 1080,
+        "r_frame_rate": "30/1",
+        "avg_frame_rate": "16334400/544487"
+      },
+      "audio": {
+        "codec": "aac",
+        "sample_rate": "48000",
+        "channels": 1
+      },
+      "path": "/footage/Grill Me Codex/talking head/7.mp4",
+      "filename": "7.mp4",
+      "sha256": "598b110c3f9a81ec9053ab399b9761f31ae9fd7fa4b4b2f125950276cca845ac"
+    },
+    {
+      "duration_s": 191.468,
+      "size_bytes": 341312415,
+      "video": {
+        "codec": "hevc",
+        "width": 1920,
+        "height": 1080,
+        "r_frame_rate": "30/1",
+        "avg_frame_rate": "6892800/229763"
+      },
+      "audio": {
+        "codec": "aac",
+        "sample_rate": "48000",
+        "channels": 1
+      },
+      "path": "/footage/Grill Me Codex/talking head/8.mp4",
+      "filename": "8.mp4",
+      "sha256": "41d1946a9a362a694ff670cbb932d212b0fee3bbe369c1ebbccad9d3d09fe271"
+    },
+    {
+      "duration_s": 126.902,
+      "size_bytes": 210334454,
+      "video": {
+        "codec": "hevc",
+        "width": 1920,
+        "height": 1080,
+        "r_frame_rate": "30/1",
+        "avg_frame_rate": "2284200/76141"
+      },
+      "audio": {
+        "codec": "aac",
+        "sample_rate": "48000",
+        "channels": 1
+      },
+      "path": "/footage/Grill Me Codex/talking head/9.mp4",
+      "filename": "9.mp4",
+      "sha256": "d5c1ff62e95f3f56fb2bdb95b1f26463468a5ecf6c1a082e4a115dbcc6a24617"
+    },
+    {
+      "duration_s": 313.693,
+      "size_bytes": 442995220,
+      "video": {
+        "codec": "hevc",
+        "width": 1920,
+        "height": 1080,
+        "r_frame_rate": "30/1",
+        "avg_frame_rate": "22586400/752867"
+      },
+      "audio": {
+        "codec": "aac",
+        "sample_rate": "48000",
+        "channels": 1
+      },
+      "path": "/footage/Grill Me Codex/talking head/fable rerecorded.mp4",
+      "filename": "fable rerecorded.mp4",
+      "sha256": "03f465f8897e19b8781e25664c6369eb6db8972d614ac2e9b6f8a9c94986ff99"
+    }
+  ]
+}

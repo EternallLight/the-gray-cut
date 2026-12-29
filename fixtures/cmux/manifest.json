@@ -1,0 +1,181 @@
+{
+  "name": "cmux",
+  "script_path": "/scripts/cmux-workflow/script.md",
+  "media_dir": "/footage/Cmux/talking head",
+  "take_count": 9,
+  "reference_xml": "reference-edit.xml",
+  "note": "Primary ASR fixture. Final edit: '/footage/Cmux/Cmux main.prproj'. 9 takes, teleprompter reads of the cmux/Claude-orchestration script.",
+  "media": [
+    {
+      "duration_s": 90.9,
+      "size_bytes": 80996098,
+      "video": {
+        "codec": "hevc",
+        "width": 1920,
+        "height": 1080,
+        "r_frame_rate": "30/1",
+        "avg_frame_rate": "2181600/72721"
+      },
+      "audio": {
+        "codec": "aac",
+        "sample_rate": "48000",
+        "channels": 1
+      },
+      "path": "/footage/Cmux/talking head/1.mp4",
+      "filename": "1.mp4",
+      "sha256": "21177980f9368bf953bf8baa0c7db8d55c1aaa0ca53fcf8e92ba4f2c936c9f63"
+    },
+    {
+      "duration_s": 183.135,
+      "size_bytes": 149196261,
+      "video": {
+        "codec": "hevc",
+        "width": 1920,
+        "height": 1080,
+        "r_frame_rate": "30/1",
+        "avg_frame_rate": "6592800/219763"
+      },
+      "audio": {
+        "codec": "aac",
+        "sample_rate": "48000",
+        "channels": 1
+      },
+      "path": "/footage/Cmux/talking head/2.mp4",
+      "filename": "2.mp4",
+      "sha256": "032919da6e4e6592f176e3ebbd1fb90a971cda7dba33c1cf9083f9f6bf6099ca"
+    },
+    {
+      "duration_s": 215.202,
+      "size_bytes": 173780735,
+      "video": {
+        "codec": "hevc",
+        "width": 1920,
+        "height": 1080,
+        "r_frame_rate": "30/1",
+        "avg_frame_rate": "2582400/86081"
+      },
+      "audio": {
+        "codec": "aac",
+        "sample_rate": "48000",
+        "channels": 1
+      },
+      "path": "/footage/Cmux/talking head/3.mp4",
+      "filename": "3.mp4",
+      "sha256": "a6465b8884c29c13912fabbeac42c2befaf7f4c5111ba53b725edfcfa8e8c996"
+    },
+    {
+      "duration_s": 107.5,
+      "size_bytes": 93906076,
+      "video": {
+        "codec": "hevc",
+        "width": 1920,
+        "height": 1080,
+        "r_frame_rate": "30/1",
+        "avg_frame_rate": "860000/28667"
+      },
+      "audio": {
+        "codec": "aac",
+        "sample_rate": "48000",
+        "channels": 1
+      },
+      "path": "/footage/Cmux/talking head/4.mp4",
+      "filename": "4.mp4",
+      "sha256": "81759427322964413cf6bcf3a469a1741f88c39347e24260ddd94a338ba27c59"
+    },
+    {
+      "duration_s": 120.167,
+      "size_bytes": 105443740,
+      "video": {
+        "codec": "hevc",
+        "width": 1920,
+        "height": 1080,
+        "r_frame_rate": "30/1",
+        "avg_frame_rate": "2163000/72101"
+      },
+      "audio": {
+        "codec": "aac",
+        "sample_rate": "48000",
+        "channels": 1
+      },
+      "path": "/footage/Cmux/talking head/5.mp4",
+      "filename": "5.mp4",
+      "sha256": "ceb5e91d03c22c4be20103bfabe4e45b038109f772f6fa5af480ac3731b13a48"
+    },
+    {
+      "duration_s": 200.968,
+      "size_bytes": 179083670,
+      "video": {
+        "codec": "hevc",
+        "width": 1920,
+        "height": 1080,
+        "r_frame_rate": "30/1",
+        "avg_frame_rate": "7234800/241163"
+      },
+      "audio": {
+        "codec": "aac",
+        "sample_rate": "48000",
+        "channels": 1
+      },
+      "path": "/footage/Cmux/talking head/6.mp4",
+      "filename": "6.mp4",
+      "sha256": "17285fada7cff1dd9f7c0e8081b90182d8209f306dd123a82c62886b9f0da67f"
+    },
+    {
+      "duration_s": 128.9,
+      "size_bytes": 114665770,
+      "video": {
+        "codec": "hevc",
+        "width": 1920,
+        "height": 1080,
+        "r_frame_rate": "30/1",
+        "avg_frame_rate": "2320200/77341"
+      },
+      "audio": {
+        "codec": "aac",
+        "sample_rate": "48000",
+        "channels": 1
+      },
+      "path": "/footage/Cmux/talking head/7.mp4",
+      "filename": "7.mp4",
+      "sha256": "7594bf543c9037feca2469f30ce955c3b6b5ed5bbbbbfaa3cd465077977507de"
+    },
+    {
+      "duration_s": 92.733,
+      "size_bytes": 83146258,
+      "video": {
+        "codec": "hevc",
+        "width": 1920,
+        "height": 1080,
+        "r_frame_rate": "30/1",
+        "avg_frame_rate": "6676800/222563"
+      },
+      "audio": {
+        "codec": "aac",
+        "sample_rate": "48000",
+        "channels": 1
+      },
+      "path": "/footage/Cmux/talking head/8.mp4",
+      "filename": "8.mp4",
+      "sha256": "bd336419d9685fbeaa6a9f3e645db00c518babee423363427d09889daa377dc3"
+    },
+    {
+      "duration_s": 55.333,
+      "size_bytes": 52867544,
+      "video": {
+        "codec": "hevc",
+        "width": 1920,
+        "height": 1080,
+        "r_frame_rate": "30/1",
+        "avg_frame_rate": "1328000/44267"
+      },
+      "audio": {
+        "codec": "aac",
+        "sample_rate": "48000",
+        "channels": 1
+      },
+      "path": "/footage/Cmux/talking head/9.mp4",
+      "filename": "9.mp4",
+      "sha256": "914f34caa93b9a1080278e549676bc95ec29205658fab3a02c5d4f607c03ab8b"
+    }
+  ]
+}
