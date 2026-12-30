@@ -221,7 +221,7 @@ func runExportSelfCheck() -> Bool {
     do {
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: directory) }
-        let expected = ["Demo.xml", "Demo.otio", "Demo subtitles.srt", "Demo subtitles.txt",
+        let expected = ["Demo.xml", "Demo Resolve.xml", "Demo.otio", "Demo subtitles.srt", "Demo subtitles.txt",
                         "Demo words.srt", "Demo words.txt", "chapters.txt", "screencasts.txt", "footage map.txt", "Demo.mp4"]
         let names = ExportKind.allCases.map { $0.filename(project: "Demo") }
         guard names == expected else { print("FAIL  export filenames: \(names)"); return false }
@@ -237,13 +237,16 @@ func runExportSelfCheck() -> Bool {
             }
             guard try String(contentsOf: original) == "file 0" else { return false }
         }
-        print("PASS  all nine export formats keep existing files and use numbered names")
-        for companion in ["Demo finishing.json", "Demo redactions.json"] {
-            let folder = directory.appendingPathComponent(companion)
-            try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-            try Data().write(to: folder.appendingPathComponent(companion))
-            let name = ExportKind.xml.destination(in: folder, project: "Demo").lastPathComponent
-            guard name == "Demo (1).xml" else { print("FAIL  XML export next to \(companion): \(name)"); return false }
+        print("PASS  all export formats keep existing files and use numbered names")
+        for (kind, stem) in [(ExportKind.xml, "Demo"), (.resolve, "Demo Resolve")] {
+            for companion in ["\(stem) finishing.json", "\(stem) redactions.json"] {
+                let folder = directory.appendingPathComponent(companion)
+                try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+                try Data().write(to: folder.appendingPathComponent(companion))
+                let names = [ExportKind.xml, .resolve].map { $0.destination(in: folder, project: "Demo").lastPathComponent }
+                let wanted = [ExportKind.xml, .resolve].map { $0 == kind ? "\(stem) (1).xml" : $0.filename(project: "Demo") }
+                guard names == wanted else { print("FAIL  XML exports next to \(companion): \(names)"); return false }
+            }
         }
         print("PASS  an XML export keeps an old finishing or redactions file")
         return true

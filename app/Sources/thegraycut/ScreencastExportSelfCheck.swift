@@ -13,7 +13,7 @@ func runScreencastExportSelfCheck() -> Bool {
         try expect(ExportKind.screencasts.filename(project: "Demo") == "screencasts.txt", "unexpected exports file name")
         try expect(ExportKind.screencasts.videoFolderName == "input/screencasts.txt"
                    && ExportKind.chapters.videoFolderName == "chapters.txt"
-                   && ExportKind.xml.videoFolderName == nil,
+                   && ExportKind.xml.videoFolderName == nil && ExportKind.resolve.videoFolderName == nil,
                    "unexpected videoFolderName: \(String(describing: ExportKind.screencasts.videoFolderName))")
         let kinds = ExportKind.allCases
         try expect(kinds.firstIndex(of: .screencasts) == kinds.firstIndex(of: .chapters).map { $0 + 1 },

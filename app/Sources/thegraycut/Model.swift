@@ -24,11 +24,12 @@ struct ScriptResult: Decodable {
 }
 
 enum ExportKind: String, CaseIterable {
-    case xml, otio, transcriptSrt, transcriptTxt, srt, wordsTxt, chapters, screencasts, footageMap, mp4
+    case xml, resolve, otio, transcriptSrt, transcriptTxt, srt, wordsTxt, chapters, screencasts, footageMap, mp4
 
     var label: String {
         switch self {
         case .xml: return "Premiere Pro timeline (XML)"
+        case .resolve: return "DaVinci Resolve timeline (XML)"
         case .otio: return "OpenTimelineIO timeline (OTIO)"
         case .transcriptSrt: return "Subtitles (SRT)"
         case .transcriptTxt: return "Timed subtitles (TXT)"
@@ -45,6 +46,7 @@ enum ExportKind: String, CaseIterable {
         let name = project.isEmpty ? "timeline" : project
         switch self {
         case .xml, .otio, .mp4: return "\(name).\(rawValue)"
+        case .resolve: return "\(name) Resolve.xml"
         case .transcriptSrt: return "\(name) subtitles.srt"
         case .transcriptTxt: return "\(name) subtitles.txt"
         case .srt: return "\(name) words.srt"
@@ -54,6 +56,8 @@ enum ExportKind: String, CaseIterable {
         case .footageMap: return "footage map.txt"
         }
     }
+
+    var isXML: Bool { self == .xml || self == .resolve }
 
     var videoFolderName: String? {
         switch self {
@@ -66,7 +70,7 @@ enum ExportKind: String, CaseIterable {
     func destination(in directory: URL, project: String) -> URL {
         let base = directory.appendingPathComponent(filename(project: project))
         let stem = base.deletingPathExtension().lastPathComponent
-        let endings = [".\(base.pathExtension)"] + (self == .xml ? [" finishing.json", " redactions.json"] : [])
+        let endings = [".\(base.pathExtension)"] + (isXML ? [" finishing.json", " redactions.json"] : [])
         var candidate = stem
         var suffix = 1
         while endings.contains(where: {
@@ -3160,7 +3164,7 @@ final class AppModel: ObservableObject {
         exportTitle = "Exporting \(jobs[0].1.lastPathComponent)…"
         showExportModal = true
         let settingsSave = brollSettingsSave
-        let prepareInsets = (includeTalkingHead || timeline?.tall != nil) && jobs.contains { $0.0 == .xml || $0.0 == .mp4 }
+        let prepareInsets = (includeTalkingHead || timeline?.tall != nil) && jobs.contains { $0.0.isXML || $0.0 == .mp4 }
         Task {
             var wrote: [URL] = []
             var notExported: [ExportKind: String] = [:]
@@ -3179,7 +3183,7 @@ final class AppModel: ObservableObject {
                     await prepareUnpreparedInsets(duringExport: true)
                     guard self.engine === engine else { return }
                 }
-                if jobs.contains(where: { $0.0 == .xml || $0.0 == .mp4 }) {
+                if jobs.contains(where: { $0.0.isXML || $0.0 == .mp4 }) {
                     try await checkScreenText(using: engine)
                     guard self.engine === engine else { return }
                 }
@@ -3198,11 +3202,13 @@ final class AppModel: ObservableObject {
                         let data: Data
                         let usesPreview = kind == .mp4 && timeline.map { configureGreenScreen($0).usesNativeMP4 } == true
                         switch kind {
-                        case .xml:
+                        case .xml, .resolve:
                             let greenScreenOn = greenScreenBackground != nil
-                            data = try await exportTrackXML(using: engine, to: url, finishing: finishingParams(jobs))
+                            var finishing = finishingParams(jobs)
+                            if kind == .resolve { finishing["resolve"] = true }
+                            data = try await exportTrackXML(using: engine, to: url, finishing: finishing)
                             if greenScreenOn, self.engine === engine {
-                                let warning = "Green screen is on in the app, but the XML carries the raw footage. Key and grade it in Premiere."
+                                let warning = "Green screen is on in the app, but the XML carries the raw footage. Key and grade it in \(kind == .resolve ? "DaVinci Resolve" : "Premiere")."
                                 if !exportWarnings.contains(warning) { exportWarnings.append(warning) }
                             }
                         case .otio: data = try await engine.call("export", ["out_otio": url.path])
