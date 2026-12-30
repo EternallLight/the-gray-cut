@@ -57,7 +57,7 @@ from .screen_text import save_screen_text, screen_text_hits, screen_text_state
 from .script_norm import normalize_script, parse_vocabulary
 from .sequences import COVERAGE, EDITS, FIRST_CUT, MAIN, QA_REPORT, REVIEWED, load_sequences, sequence_path
 from .store import atomic_write, load_json
-from .tall import CARD_MASK_WARNING, DEFAULT_SHORTS_LAYOUT, SHORTS_LAYOUTS, tall_facts
+from .tall import CARD_MASK_WARNING, DEFAULT_SHORTS_LAYOUT, RESOLVE_CARD_WARNING, SHORTS_LAYOUTS, tall_facts
 from .timeutil import rational, snap
 from .tracks import narration_segments, narration_signature
 from .transcript import cues, corrected_stream, estimated_cues, script_projection, write_edited_script, write_edited_transcript
@@ -4209,7 +4209,9 @@ class Server:
         look = p.get("look")
         if look is not None and not isinstance(look, dict):
             raise RpcError(INVALID_PARAMS, "The look must be an object.")
-        track_xml = out_xml and (p.get('track_export') or getattr(last, 'layout', None) is not None or self._native_only())
+        resolve = bool(p.get('resolve'))
+        tracked = p.get('track_export') or resolve or getattr(last, 'layout', None) is not None
+        track_xml = out_xml and (tracked or self._native_only())
         if out_xml and p.get("finishing_kit") and (kit_path := Path(p["finishing_kit"]).expanduser()).exists() and any(
                 companion.exists() and companion.samefile(kit_path)
                 for companion in (manifest_path(out_xml), Path(out_xml).with_name(f'{Path(out_xml).stem} redactions.json'))):
@@ -4293,7 +4295,7 @@ class Server:
                                      insets=appearances, inset_crops=crops, media=getattr(last, 'media', {}).values(),
                                      size=self._stored_size(), name=self._export_name(), tall=tall,
                                      captions=captions_clip or None, finishing=finishing,
-                                     section_starts=starts, spans=last.span_by_id)
+                                     section_starts=starts, spans=last.span_by_id, resolve=resolve)
             except (ValueError, OSError) as exc:
                 raise RpcError(INVALID_PARAMS, str(exc)) from exc
             res['xml'] = out_xml
@@ -4308,12 +4310,12 @@ class Server:
             write_otio(last.segments, last.assets, out_otio, overlays=getattr(last, "overlays", ()))
             res["otio"] = out_otio
         if out_xml or out_otio:
-            res["warnings"] = [] if p.get("track_export") or getattr(last, "layout", None) is not None else ["NLE exports preserve source cut positions but do not bake in preview audio preparation or fades."]
+            res["warnings"] = [] if tracked else ["NLE exports preserve source cut positions but do not bake in preview audio preparation or fades."]
             res["warnings"].extend(inset_omissions)
-            if out_xml and not (p.get("track_export") or getattr(last, "layout", None) is not None):
+            if out_xml and not tracked:
                 res["warnings"].append("XML uses source audio channel 1; stereo AI clips can sound different from the preview and MP4.")
             if out_xml and appearances:
-                res["warnings"].extend(XML_INSET_WARNINGS)
+                res["warnings"].extend(line.replace("Premiere", "DaVinci Resolve") if resolve else line for line in XML_INSET_WARNINGS)
             if out_otio and appearances:
                 res["warnings"].append("OTIO export omits the inset picture.")
             if out_otio and any(clip.opacity < 1 for clip in getattr(last, "overlays", ())):
@@ -4323,7 +4325,7 @@ class Server:
             if out_otio:
                 res["warnings"].append("OTIO export is video-only and contains no audio track.")
             if cards:
-                res["warnings"].append(CARD_MASK_WARNING)
+                res["warnings"].append(RESOLVE_CARD_WARNING if resolve else CARD_MASK_WARNING)
             res["warnings"].extend(f"The finishing kit file for {key} does not exist, so the export left it out: {path}"
                                    for key, path in skipped.items())
             if out_xml and p.get("finishing_kit") and not track_xml:

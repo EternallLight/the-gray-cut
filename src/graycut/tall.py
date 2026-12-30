@@ -24,6 +24,7 @@ FRAME = (0, 0, *BASE)
 DEFAULT_SHORTS_LAYOUT = 'face_card'
 CARD_MASK_WARNING = ('Premiere drops masks from imported XML, so the Face Card nest has square corners. '
                      'Add a rounded mask once inside the nest.')
+RESOLVE_CARD_WARNING = 'The face card has square corners in DaVinci Resolve. Add a rounded mask to its clips there.'
 
 
 @dataclass(frozen=True)

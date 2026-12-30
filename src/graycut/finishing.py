@@ -179,7 +179,7 @@ def manifest(finishing, sequence, roles, xml, size, cut, sections, intro, insets
     return {'schema_version': 1, 'xml': xml, 'fps': TIMEBASE, 'width': size[0], 'height': size[1],
             'cut_frames': cut, 'duration_frames': duration,
             'tracks': [{'track': f'{kind[0].upper()}{number}', 'name': lane.findtext('name'),
-                        'role': roles.get(lane) or LANE_ROLES[lane.findtext('name')]}
+                        'role': roles.get(lane) or LANE_ROLES.get(lane.findtext('name'))}
                        for kind in ('video', 'audio') for number, lane in enumerate(sequence.findall(f'./media/{kind}/track'), 1)],
             'look': _look(finishing.look),
             'inset': None if insets is None else _inset(size, insets),
