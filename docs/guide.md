@@ -125,6 +125,9 @@ The DaVinci Resolve XML export writes the same arrangement as a second file with
 arrive flat instead of nested, and the small talking head is a row of cropped clips
 on its own track, without a spare. Resolve does not keep track names. The Premiere
 XML does not change. Both files need the originals and the supporting media folder.
+Import each file into a new Resolve project, because an import can change the size
+of the timelines already in the project. To give a timeline its own size, switch off
+Use Project Settings in its Timeline Settings.
 
 After any edit on the track timeline, MP4 and OTIO cannot reproduce the arrangement
 or audio mix. The Export window shows them as unavailable with that reason; use

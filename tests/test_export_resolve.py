@@ -25,6 +25,21 @@ from graycut.tracks import default_layout
 WIDE = (1920, 1080)
 TALL = (1080, 1920)
 CROP = dict(x=.2, y=.1, width=.6, height=.8)
+CLOCKS = {
+    'fps60': ('60', '10:00:00:12', '10:00:00:06'),
+    'fps60_half': ('60', '10:00:00:45', '10:00:00:22'),
+    'fps60_last': ('60', '10:00:00:59', '10:00:00:29'),
+    'fps5994_drop': ('60000/1001', '10:00:00;45', '10:00:00;22'),
+    'fps120': ('120', '10:00:00:100', '10:00:00:25'),
+    'fps50': ('50', '10:00:00:41', '10:00:00:25'),
+    'fps25': ('25', '10:00:00:12', '10:00:00:14'),
+    'fps23976': ('24000/1001', '10:00:00:21', '10:00:00:26'),
+}
+SLOWER_CLOCKS = {
+    'fps60_clock30': ('60', '30', '10:00:00:12'),
+    'fps5994_clock2997': ('60000/1001', '30000/1001', '10:00:00:12'),
+    'fps50_clock25': ('50', '25', '10:00:00:14'),
+}
 
 
 def ffmpeg(*arguments):
@@ -85,6 +100,15 @@ class ResolveTests(unittest.TestCase):
         film('small.mp4', '1280x720')
         film('camera.mov', '1920x1080', '30000/1001', '-timecode', '14:23:10;05')
         film('clock.mov', '1920x1080', '30', '-timecode', '01:00:00:12')
+        for name, (fps, start, _) in CLOCKS.items():
+            film(f'{name}.mov', '320x180', fps, '-timecode', start)
+        for name, (fps, clock, _) in SLOWER_CLOCKS.items():
+            film('picture.mov', '320x180', fps)
+            film('start.mov', '320x180', clock, '-timecode', '10:00:00:12')
+            ffmpeg('-i', cls.media / 'picture.mov', '-i', cls.media / 'start.mov', '-map', '0', '-map', '1:d', '-c', 'copy',
+                   cls.media / f'{name}.mov')
+        film('no_clock.mov', '320x180', '60', '-write_tmcd', '0', '-movflags', 'use_metadata_tags',
+             '-metadata', 'timecode=10:00:00:12')
         ffmpeg('-display_rotation', '90', '-i', cls.media / 'take.mp4', '-c', 'copy', cls.media / 'turned.mp4')
         ffmpeg('-f', 'lavfi', '-i', 'sine=sample_rate=48000:duration=1', '-ac', '2', '-write_bext', '1',
                '-metadata', f'time_reference={(3661 * 30 + 7) * 1600 + 3}', cls.media / 'recorder.wav')
@@ -257,14 +281,18 @@ class ResolveTests(unittest.TestCase):
         self.assertEqual((whens[0], whens[-1]), (2997, 3057))
 
     def test_every_file_states_its_true_start_time(self):
-        overlays = [OverlayClip(name, name, 0, 1, 30 * i, 30, 1) for i, name in enumerate(('camera', 'clock', 'take'))]
+        names = ('camera', 'clock', 'take', 'no_clock', *CLOCKS, *SLOWER_CLOCKS)
+        overlays = [OverlayClip(name, name, 0, 1, 30 * i, 30, 1) for i, name in enumerate(names)]
         layout = self.layout(overlays=overlays)
         kit = Kit(outro_music=self.assets['recorder'].path, end_hold_s=1)
         root = self.write(layout, finishing=Finishing(kit=kit))
         found = {(file.findtext('name'), file.findtext('timecode/string'), file.findtext('timecode/displayformat'))
                  for file in root.iter('file') if len(file)}
         self.assertEqual(found, {('camera.mov', '14:23:10;05', 'DF'), ('clock.mov', '01:00:00:12', 'NDF'),
-                                 ('take.mp4', '00:00:00:00', 'NDF'), ('recorder.wav', '01:01:01:07', 'NDF')})
+                                 ('take.mp4', '00:00:00:00', 'NDF'), ('recorder.wav', '01:01:01:07', 'NDF'),
+                                 ('no_clock.mov', '10:00:00:06', 'NDF'),
+                                 *((f'{name}.mov', shown, 'DF' if ';' in shown else 'NDF')
+                                   for name, (_, _, shown) in (CLOCKS | SLOWER_CLOCKS).items())})
         music, = lanes(root, 'audio')['Outro music']
         self.assertEqual(music.findtext('in'), '0')
 

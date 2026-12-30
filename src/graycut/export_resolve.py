@@ -1,5 +1,6 @@
 import copy
 import math
+import re
 import subprocess
 import xml.etree.ElementTree as ET
 from collections import Counter
@@ -82,14 +83,20 @@ def _probe(path):
         raise ValueError(f'DaVinci Resolve export needs {path.name}, but it cannot be read.') from exc
     video = next((s for s in data['streams'] if s['codec_type'] == 'video'
                   and not s.get('disposition', {}).get('attached_pic')), None)
-    size, drift = (0, 0), 1
+    size, drift, fps = (0, 0), 1, 0
     if video:
         size = (video['width'], video['height'])[::-1 if _rotation(video) % 180 == 90 else 1]
         fps = rate(video['r_frame_rate'])
         drift = fps / round(fps) if round(fps) else 1
     tags = [owner.get('tags', {}) for owner in (*data['streams'], data['format'])]
     timecode = next((tag['timecode'] for tag in tags if 'timecode' in tag), None)
-    if timecode is None and 'time_reference' in tags[-1]:
+    if timecode is not None:
+        # A 60 fps camera can count its start time at 30.
+        clock = next((rate(s['avg_frame_rate']) for s in data['streams'] if s.get('codec_tag_string') == 'tmcd'), 0)
+        nominal = round(clock) or round(fps) or TIMEBASE
+        # Resolve reads the frames field at the timeline rate, not the file's.
+        timecode = re.sub(r'\d+$', lambda field: f'{min(round(int(field[0]) * TIMEBASE / nominal), TIMEBASE - 1):02}', timecode)
+    elif 'time_reference' in tags[-1]:
         samplerate = next(int(s['sample_rate']) for s in data['streams'] if s['codec_type'] == 'audio')
         seconds, samples = divmod(int(tags[-1]['time_reference']), samplerate)
         timecode = (f'{seconds // 3600:02}:{seconds // 60 % 60:02}:{seconds % 60:02}:'

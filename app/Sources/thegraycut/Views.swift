@@ -978,7 +978,7 @@ struct ExportModal: View {
                     .fixedSize(horizontal: false, vertical: true)
             }
             if selected.contains(.resolve) {
-                Text("In DaVinci Resolve, open the file with File > Import > Timeline…. Clips arrive flat instead of nested, and Resolve does not keep track names.")
+                Text("In DaVinci Resolve, open the file with File > Import > Timeline…. Import each file into a new Resolve project, because an import can change the size of the timelines already in the project. Clips arrive flat instead of nested, and Resolve does not keep track names.")
                     .font(.caption).foregroundColor(GC.muted)
                     .fixedSize(horizontal: false, vertical: true)
             }
