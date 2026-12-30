@@ -194,8 +194,9 @@ def _place(clip, levels, size, frame):
     # Center keys count media frames; every other key counts retimed frames.
     moves = [(_curve(owner, 'scale', 1, (100,)), _curve(owner, 'center', pace, (0, 0)), clock, area)
              for owner, clock, area, pace in ((clip, 0, size, speed), *((*level, 1) for level in levels))]
-    turns = {edge(round(when, 6)) - clock for scale, center, clock, _ in moves for curve in (scale, center) if curve.shape[1] > 1
-             for when in curve[0] for edge in (math.floor, math.ceil)} or {int(clip.findtext('in'))}
+    first, last = _numbers(clip, 'in', 'out')
+    turns = {min(max(edge(round(when, 6)) - clock, first), last) for scale, center, clock, _ in moves for curve in (scale, center)
+             if curve.shape[1] > 1 for when in curve[0] for edge in (math.floor, math.ceil)} or {first}
     every = np.arange(min(turns), max(turns) + 1)
     zoom, position = np.ones(len(every)), np.zeros((2, len(every)))
     low, high = np.full_like(position, -np.inf), np.full_like(position, np.inf)

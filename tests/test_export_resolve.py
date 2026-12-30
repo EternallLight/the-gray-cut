@@ -209,12 +209,14 @@ class ResolveTests(unittest.TestCase):
 
     def test_an_opening_zoom_on_a_section_reaches_its_clips(self):
         kit = Kit(opening_zoom_from=300, opening_zoom_frames=40, end_hold_s=0)
-        layout = self.layout(self.speech(2))
-        root = self.write(layout, nests=[range(0, 2)], finishing=Finishing(kit=kit))
-        first, second = lanes(root)['Talking head']
-        for clip, frame, zoom in ((first, 0, 3), (first, 20, 2), (second, 30, 1.5), (second, 40, 1), (second, 59, 1)):
-            half = [side * zoom / 2 for side in WIDE]
-            self.assert_seen(clip, frame, WIDE, WIDE, (960 - half[0], 540 - half[1], 960 + half[0], 540 + half[1]))
+        for segments in (self.speech(2), self.speech(2)[::-1]):
+            with self.subTest(first=segments[0].seg_id):
+                root = self.write(self.layout(segments), nests=[range(0, 2)], finishing=Finishing(kit=kit))
+                first, second = lanes(root)['Talking head']
+                for clip, frame, zoom in ((first, 0, 3), (first, 20, 2), (second, 30, 1.5), (second, 40, 1), (second, 59, 1)):
+                    half = [side * zoom / 2 for side in WIDE]
+                    self.assert_seen(clip, frame, WIDE, WIDE, (960 - half[0], 540 - half[1], 960 + half[0], 540 + half[1]))
+                self.assertGreaterEqual(min(int(when.text) for when in root.iter('when')), 0)
 
     def test_an_opening_zoom_from_nothing_never_crops(self):
         kit = Kit(opening_zoom_from=0, opening_zoom_frames=13, end_hold_s=0)
