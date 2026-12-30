@@ -52,6 +52,10 @@ def to_resolve(root, links):
                     if kind == 'audio' and track.findtext('enabled') == 'FALSE':
                         clip.find('enabled').text = 'FALSE'
                     lane.append(clip)
+                # Resolve plays a track with only mono files 3 dB quieter.
+                if kind == 'audio' and all(files[file.get('id')].findtext('media/audio/channelcount') == '1' for file in lane.iter('file')):
+                    for level in lane.iterfind("clipitem/filter/effect[effectid='audiolevels']/parameter//value"):
+                        level.text = f'{float(level.text) * math.sqrt(2):.15g}'
     used = Counter()
     for clip in main.iter('clipitem'):
         used[clip.get('id')] += 1

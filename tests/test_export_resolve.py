@@ -1,4 +1,5 @@
 import json
+import math
 import subprocess
 import tempfile
 import unittest
@@ -8,6 +9,7 @@ from dataclasses import replace
 from pathlib import Path
 from unittest.mock import patch
 
+import numpy as np
 from broll_fixtures import tiny_media
 from test_finishing import GOLDEN, golden_fixture
 from test_sequence_server import Fixture
@@ -105,6 +107,7 @@ class ResolveTests(unittest.TestCase):
 
         film('take.mp4', '1920x1080')
         film('small.mp4', '1280x720')
+        film('mono.mp4', '1920x1080', '30', '-ac', '1')
         film('camera.mov', '1920x1080', '30000/1001', '-timecode', '14:23:10;05')
         film('clock.mov', '1920x1080', '30', '-timecode', '01:00:00:12')
         for name, (fps, start, _) in CLOCKS.items():
@@ -345,6 +348,22 @@ class ResolveTests(unittest.TestCase):
         self.assertEqual([clip.findtext('enabled') for clip in lanes(root, 'audio')['Graphics sound']], ['TRUE'])
         graphics = next(track for track in root.findall('sequence/media/video/track') if track.findtext('name') == 'Graphics')
         self.assertEqual((graphics.findtext('enabled'), graphics.findtext('clipitem/enabled')), ('FALSE', 'TRUE'))
+
+    def test_a_track_with_only_mono_files_is_raised(self):
+        def levels(root):
+            return {name: [[float(level.text) for level in setting(clip, 'audiolevels', 'level').iter('value')] for clip in clips]
+                    for name, clips in lanes(root, 'audio').items()}
+
+        plain = np.array([[1, 0, 1, 1, 0]] * 2) * 10 ** (12 / 20)
+        for second, boost in (('mono', math.sqrt(2)), ('take', 1)):
+            layout = self.layout([*self.speech(1, 'mono'), self.speech(2, second)[1]], [OverlayClip('screen', 'take', 0, 1, 0, 30, 1)])
+            next(track for track in layout['tracks'] if track['id'] == 'a1')['gain_db'] = 12
+            premiere = levels(self.write(layout, 'premiere.xml', resolve=False))
+            resolve = levels(self.write(layout, nests=[range(0, 1), range(1, 2)]))
+            with self.subTest(second=second):
+                np.testing.assert_allclose(premiere['Narration'], plain)
+                np.testing.assert_allclose(resolve['Narration'], plain * boost)
+                self.assertEqual(resolve['Source audio'], premiere['Source audio'])
 
     def test_pictures_of_other_sizes_keep_their_size_and_place(self):
         overlays = [OverlayClip(name, name, 0, 1, 30 * i, 30, 1) for i, name in enumerate(('take', 'small', 'turned'))]
