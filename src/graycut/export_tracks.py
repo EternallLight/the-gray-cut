@@ -255,7 +255,10 @@ def write_tracks(layout, segments, assets, path, effect_media=(), cancel=None, l
             sequence.find('duration').text = str(frame_count + kit.hold_frames)
         if resolve:
             log('Fitting the timeline to DaVinci Resolve…')
-            root = to_resolve(root)
+            linked = {clip.get('id'): key for key, group in links.items() if len(group) > 1 for clip, *_ in group}
+            linked.update((f'card-border-{number}', linked[face]) for number, card in enumerate(cards, 1)
+                          if (face := clip_nodes[card].get('id')) in linked)
+            root = to_resolve(root, linked)
         if finishing:
             report = manifest(finishing, sequence, roles, destination.name, frame_size, frame_count, sections,
                               intro, inset_count, captions, placed, opening_zoom)

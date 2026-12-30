@@ -25,18 +25,18 @@ class Media(NamedTuple):
     timecode: str = '00:00:00:00'
 
 
-def to_resolve(root):
+def to_resolve(root, links):
     files = {file.get('id'): file for file in root.iter('file') if len(file)}
     media = _media(files)
     nests = {nest.get('id'): nest for nest in root.iter('sequence') if len(nest)}
     main = nests.get('sequence-main', root.find('sequence'))
     if project := root.findtext('project/name'):
         main.find('name').text = project
-    frame, stands_for = _size(main), {}
+    frame = _size(main)
     for kind in ('video', 'audio'):
         parent = main.find(f'media/{kind}')
         for track in parent.findall('track'):
-            lanes = _lanes(track, kind, nests, stands_for)
+            lanes = _lanes(track, kind, nests)
             for clip in track.findall('clipitem'):
                 track.remove(clip)
             index, shell = list(parent).index(track), copy.deepcopy(track)
@@ -57,7 +57,7 @@ def to_resolve(root):
         used[clip.get('id')] += 1
         if (number := used[clip.get('id')]) > 1:
             clip.set('id', f"{clip.get('id')}-{number}")
-    _relink(main, stands_for)
+    _relink(main, links)
     for file in main.iter('file'):
         full = files.pop(file.get('id'), None)
         file[:] = [] if full is None else _file(full, media[file.get('id')].timecode)
@@ -128,7 +128,7 @@ def _shift(element, by):
         when.text = str(int(when.text) + by)
 
 
-def _lanes(track, kind, nests, stands_for):
+def _lanes(track, kind, nests):
     lanes = [[]]
     for clip in track.findall('clipitem'):
         nest = clip.find('sequence')
@@ -139,8 +139,8 @@ def _lanes(track, kind, nests, stands_for):
             continue
         nest = nests[nest.get('id')]
         start, first, last = _numbers(clip, 'start', 'in', 'out')
-        inner = [lane for own in nest.findall(f'media/{kind}/track') for lane in _lanes(own, kind, nests, stands_for)]
-        single, placed = bool(inner) and len(inner[0]) == 1, []
+        inner = [lane for own in nest.findall(f'media/{kind}/track') for lane in _lanes(own, kind, nests)]
+        placed = []
         for lane in inner:
             kept = []
             for leaf, levels in lane:
@@ -154,9 +154,6 @@ def _lanes(track, kind, nests, stands_for):
                 for fade in map(copy.deepcopy, clip.findall(OPACITY)):
                     _shift(fade, -clock)
                     leaf.append(fade)
-                if single:
-                    leaf.extend(copy.deepcopy(clip.findall('link')))
-                    stands_for.setdefault(clip.get('id'), []).append(leaf.get('id'))
                 kept.append((leaf, [*levels, (clip, clock, _size(nest))]))
             if kept:
                 placed.append(kept)
@@ -200,11 +197,12 @@ def _place(clip, levels, size, frame):
     low, high = np.full_like(position, -np.inf), np.full_like(position, np.inf)
     for number, (scale, center, clock, area) in enumerate(moves):
         area = np.array(area)[:, None]
-        if number:
-            low, high = np.maximum(low, -area / 2), np.minimum(high, area / 2)
         grow = np.interp(every + clock, scale[0], scale[1]) / 100
         move = np.array([np.interp(every + clock, center[0], axis) for axis in center[1:]]) * area
-        zoom, position, low, high = zoom * grow, position * grow + move, low * grow + move, high * grow + move
+        zoom, position = zoom * grow, position * grow + move
+        if number:
+            low, high = np.maximum(low, -area / 2) * grow + move, np.minimum(high, area / 2) * grow + move
+    low[:, zoom == 0], high[:, zoom == 0] = -np.inf, np.inf
     border, shown = np.array(frame)[:, None] / 2, np.array(size)[:, None] * zoom
     low, high = np.where(low < .5 - border, -np.inf, low), np.where(high > border - .5, np.inf, high)
     before = np.clip((low - position + shown / 2) / shown * 100, 0, 100).round(4)
@@ -240,15 +238,18 @@ def _crop(clip, times, sides):
         _keyframes(parameter, _moving(times, values))
 
 
-def _relink(main, stands_for):
-    kinds = {clip.get('id'): kind for kind in ('video', 'audio') for clip in main.findall(f'media/{kind}/track/clipitem')}
-    for clip in main.iter('clipitem'):
-        links = clip.findall('link')
-        named = [link.findtext('linkclipref') for link in links]
-        for link in links:
-            clip.remove(link)
-        for ref in dict.fromkeys(ref for name in named for ref in stands_for.get(name, [name]) if ref in kinds):
-            link = ET.SubElement(clip, 'link')
-            for key, value in [('linkclipref', ref), ('mediatype', kinds[ref]), ('trackindex', 0), ('clipindex', 0)]:
-                ET.SubElement(link, key).text = str(value)
+def _relink(main, links):
+    groups = {}
+    for kind in ('video', 'audio'):
+        for clip in main.findall(f'media/{kind}/track/clipitem'):
+            for link in clip.findall('link'):
+                clip.remove(link)
+            if clip.get('id') in links:
+                groups.setdefault(links[clip.get('id')], []).append((clip, kind))
+    for group in groups.values():
+        for clip, _ in group:
+            for partner, kind in group:
+                link = ET.SubElement(clip, 'link')
+                for key, value in [('linkclipref', partner.get('id')), ('mediatype', kind), ('trackindex', 0), ('clipindex', 0)]:
+                    ET.SubElement(link, key).text = str(value)
     _reindex_links(main)

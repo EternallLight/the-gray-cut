@@ -2,6 +2,7 @@ import json
 import subprocess
 import tempfile
 import unittest
+import warnings
 import xml.etree.ElementTree as ET
 from dataclasses import replace
 from pathlib import Path
@@ -52,6 +53,12 @@ def lanes(root, kind='video'):
 
 def times(clip):
     return tuple(int(clip.findtext(tag)) for tag in ('start', 'end', 'in', 'out'))
+
+
+def linked(root):
+    spots = {clip.get('id'): (name, int(clip.findtext('start'))) for kind in ('video', 'audio')
+             for name, clips in lanes(root, kind).items() for clip in clips}
+    return {spots[clip.get('id')]: {spots[link.findtext('linkclipref')] for link in clip.findall('link')} for clip in root.iter('clipitem')}
 
 
 def setting(clip, effect, name):
@@ -176,11 +183,24 @@ class ResolveTests(unittest.TestCase):
             for one in (clip, heard):
                 self.assertEqual({link.findtext('linkclipref') for link in one.findall('link')}, {clip.get('id'), heard.get('id')})
 
+    def test_sound_outside_its_section_stays_linked_to_its_picture(self):
+        early_cut = {'s1': dict(duration_frames=25, source_out_s=85 / 30),
+                     's2': dict(start_frame=55, duration_frames=35, source_in_s=115 / 30)}
+        for changes, sounds in ((early_cut, [('Narration', 0), ('Narration', 30), ('Narration', 55), ('Narration', 90)]),
+                                ({'s1': dict(track_id='a3')}, [('Narration', 0), ('Source audio', 30), ('Narration', 60), ('Narration', 90)])):
+            layout = self.layout(self.speech())
+            for clip in layout['clips']:
+                if clip['kind'] == 'audio':
+                    clip.update(changes.get(clip['origin_id'], {}))
+            pairs = [{('Talking head', 30 * i), sound} for i, sound in enumerate(sounds)]
+            with self.subTest(sounds=sounds):
+                self.assertEqual(linked(self.write(layout, nests=[range(0, 2), range(2, 4)])), {spot: pair for pair in pairs for spot in pair})
+
     def test_the_premiere_golden_opens_flat_with_all_its_files(self):
         golden_fixture(self.folder)
         root = ET.fromstring(GOLDEN.read_text(encoding='utf-8').replace('file:///MEDIA', self.folder.resolve().as_uri()).encode())
         files = {file.get('id') for file in root.iter('file')}
-        flat = to_resolve(root)
+        flat = to_resolve(root, {})
         self.assert_flat(flat)
         self.assertEqual({file.get('id') for file in flat.iter('file')}, files)
 
@@ -192,6 +212,16 @@ class ResolveTests(unittest.TestCase):
         for clip, frame, zoom in ((first, 0, 3), (first, 20, 2), (second, 30, 1.5), (second, 40, 1), (second, 59, 1)):
             half = [side * zoom / 2 for side in WIDE]
             self.assert_seen(clip, frame, WIDE, WIDE, (960 - half[0], 540 - half[1], 960 + half[0], 540 + half[1]))
+
+    def test_an_opening_zoom_from_nothing_never_crops(self):
+        kit = Kit(opening_zoom_from=0, opening_zoom_frames=13, end_hold_s=0)
+        for nests in ([], [range(0, 2)]):
+            with self.subTest(nests=nests), warnings.catch_warnings():
+                warnings.simplefilter('error', RuntimeWarning)
+                root = self.write(self.layout(self.speech(2)), nests=nests, finishing=Finishing(kit=kit))
+                first = lanes(root)['Talking head'][0]
+                self.assertIsNone(setting(first, 'crop', 'left'))
+                self.assertEqual([value(first, 'basic', 'scale', frame, None) for frame in (0, 13, 29)], [[0], [100], [100]])
 
     def test_the_inset_becomes_cropped_clips_without_a_spare(self):
         layout = self.layout(self.speech())
@@ -206,6 +236,7 @@ class ResolveTests(unittest.TestCase):
         self.assertEqual([times(clip) for clip in inset], [(10, 30, 10, 30), (30, 50, 60, 80), (50, 60, 80, 90), (60, 75, 120, 135)])
         for clip in inset:
             self.assertEqual(clip.findtext('enabled'), 'TRUE')
+            self.assertIsNone(clip.find('link'))
             self.assert_seen(clip, int(clip.findtext('start')), WIDE, WIDE, (1564, 680, 1824, 1026))
         upper = lanes(root)['Talking head inset 2']
         self.assertEqual([times(clip) for clip in upper], [(30, 50, 60, 80), (50, 60, 80, 90)])
@@ -237,6 +268,15 @@ class ResolveTests(unittest.TestCase):
             for one in (clip, heard):
                 refs = {link.findtext('linkclipref') for link in one.findall('link')}
                 self.assertLessEqual({clip.get('id'), heard.get('id')}, refs)
+
+    def test_a_face_card_and_its_border_stay_linked_to_their_sound(self):
+        layout = self.layout(self.speech(3), [OverlayClip('screen', 'take', 0, 2, 0, 60, 1)])
+        layout['clips'] = [clip for clip in layout['clips'] if clip['id'] != 'audio:segment:s2']
+        links = linked(self.write(layout, **self.tall(layout)))
+        for start in (0, 30):
+            group = {(name, start) for name in ('Talking head', 'Talking head 2', 'Narration')}
+            self.assertEqual([links[spot] for spot in sorted(group)], [group] * 3)
+        self.assertEqual(links['Talking head', 60], set())
 
     def test_a_retimed_keyed_zoom_stays_inside_its_slice_on_every_frame(self):
         layout = self.layout(self.speech(4), [OverlayClip('screen', 'take', 2, 8, 0, 120, 1.5)])
@@ -323,14 +363,14 @@ class ResolveTests(unittest.TestCase):
         root = self.write(self.layout(overlays=[OverlayClip('small', 'small', 0, 1, 0, 30, 1)]), resolve=False)
         clip = root.find('sequence/media/video/track/clipitem')
         clip.remove(clip.find('filter'))
-        small, = lanes(to_resolve(root))['Screencasts']
+        small, = lanes(to_resolve(root, {}))['Screencasts']
         self.assert_seen(small, 0, (1280, 720), WIDE, (320, 180, 1600, 900))
 
     def test_a_missing_file_is_named(self):
         root = self.write(self.layout(overlays=[OverlayClip('small', 'small', 0, 1, 0, 30, 1)]), resolve=False)
         root.find('.//pathurl').text = 'file:///gone/away%20clip.mp4'
         with self.assertRaisesRegex(ValueError, 'away clip.mp4'):
-            to_resolve(root)
+            to_resolve(root, {})
 
     def test_the_premiere_file_stays_the_same_beside_a_resolve_file(self):
         layout = self.layout(self.speech(), [OverlayClip('screen', 'camera', 2, 5, 15, 60, 1.5)])
