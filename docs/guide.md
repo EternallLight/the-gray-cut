@@ -120,11 +120,17 @@ talking-head cuts included, can leave them out of date, so finish those edits in
 the app and export again. Talking-head clips sit inside numbered section nests.
 Audio that crosses a section boundary stays on its original track.
 
+The DaVinci Resolve XML export writes the same arrangement as a second file with
+`Resolve` in its name. Import it in Resolve with File > Import > Timeline…. Clips
+arrive flat instead of nested, and the small talking head is a row of cropped clips
+on its own track, without a spare. Resolve does not keep track names. The Premiere
+XML does not change. Both files need the originals and the supporting media folder.
+
 After any edit on the track timeline, MP4 and OTIO cannot reproduce the arrangement
 or audio mix. The Export window shows them as unavailable with that reason; use
-Premiere XML for those edits. Before that, MP4 rendering remains V1-only, without
-screencasts, and OTIO is video-only; both omit the inset, zooms and highlights and
-report the omission. When some formats are written and others are refused or fail,
+Premiere or DaVinci Resolve XML for those edits. Before that, MP4 rendering
+remains V1-only, without screencasts, and OTIO is video-only; both omit the inset,
+zooms and highlights and report the omission. When some formats are written and others are refused or fail,
 the dialog lists the written files and their warnings, then names each format that
 was not exported and why. A cancelled export lists the files it had already saved.
 Subtitle and text exports follow the narration audio. Real Premiere import and
