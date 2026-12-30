@@ -8,6 +8,7 @@ from pathlib import Path
 from unittest.mock import patch
 
 from broll_fixtures import tiny_media
+from test_finishing import GOLDEN, golden_fixture
 from test_sequence_server import Fixture
 
 from graycut.broll_inset import InsetAppearance
@@ -110,6 +111,7 @@ class ResolveTests(unittest.TestCase):
     def assert_flat(self, root):
         self.assertEqual([child.tag for child in root], ['sequence'])
         self.assertEqual(len(list(root.iter('sequence'))), 1)
+        self.assertIsNone(root.find(".//parameter[parameterid='graphdict']"))
         defined = set()
         for file in root.iter('file'):
             self.assertEqual(len(file) > 0, file.get('id') not in defined)
@@ -149,6 +151,14 @@ class ResolveTests(unittest.TestCase):
             self.assertIsNotNone(setting(heard, 'audiolevels', 'level').find('keyframe'))
             for one in (clip, heard):
                 self.assertEqual({link.findtext('linkclipref') for link in one.findall('link')}, {clip.get('id'), heard.get('id')})
+
+    def test_the_premiere_golden_opens_flat_with_all_its_files(self):
+        golden_fixture(self.folder)
+        root = ET.fromstring(GOLDEN.read_text(encoding='utf-8').replace('file:///MEDIA', self.folder.resolve().as_uri()).encode())
+        files = {file.get('id') for file in root.iter('file')}
+        flat = to_resolve(root)
+        self.assert_flat(flat)
+        self.assertEqual({file.get('id') for file in flat.iter('file')}, files)
 
     def test_an_opening_zoom_on_a_section_reaches_its_clips(self):
         kit = Kit(opening_zoom_from=300, opening_zoom_frames=40, end_hold_s=0)
