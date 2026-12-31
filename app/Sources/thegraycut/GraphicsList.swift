@@ -148,7 +148,7 @@ extension AppModel {
     }
 
     func needsGraphicsCheck(_ kinds: [ExportKind]) -> Bool {
-        videoFolder != nil && activeSequenceID == MainSequence.id && kinds.contains { [.xml, .otio, .mp4].contains($0) }
+        videoFolder != nil && activeSequenceID == MainSequence.id && kinds.contains { [.xml, .resolve, .otio, .mp4].contains($0) }
     }
 
     func exportWithGraphicsCheck(_ kinds: [ExportKind], fromChat: Bool) async {

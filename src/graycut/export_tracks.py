@@ -11,6 +11,7 @@ from .broll_inset import display_size
 from .broll_timeline import OverlayClip
 from .cancel import CancelToken
 from .edits import MARKS
+from .export_resolve import to_resolve
 from .export_safety import validate_export_paths
 from .export_xmeml import (TIMEBASE, MONO_TRACK_ATTRS, STEREO_TRACK_ATTRS, _rate, _file_el,
                            _conform, _retime, _basic_motion, _zoom_keys, _opacity, _keyed_opacity, _keyframes, _named_track, _nest, _reindex_links, _still_file, _write_inset_project, sequence_size)
@@ -29,7 +30,7 @@ SCALE = "filter/effect[effectid='basic']/parameter[parameterid='scale']"
 
 def write_tracks(layout, segments, assets, path, effect_media=(), cancel=None, log=lambda _: None, nests=(),
                  insets=(), inset_crops=None, media=(), size=None, name=None, tall=None, captions=None, finishing=None,
-                 section_starts=(), spans=None):
+                 section_starts=(), spans=None, resolve=False):
     cancel = cancel or CancelToken()
     validate_layout(layout, assets, media=media, frame_size=size)
     destination = Path(path)
@@ -252,9 +253,17 @@ def write_tracks(layout, segments, assets, path, effect_media=(), cancel=None, l
                     if kind == 'audio':
                         clip.find('enabled').text = 'FALSE'
             sequence.find('duration').text = str(frame_count + kit.hold_frames)
+        if resolve:
+            log('Fitting the timeline to DaVinci Resolve…')
+            linked = {clip.get('id'): key for key, group in links.items() if len(group) > 1 for clip, *_ in group}
+            linked.update((f'card-border-{number}', linked[face]) for number, card in enumerate(cards, 1)
+                          if (face := clip_nodes[card].get('id')) in linked)
+            root = to_resolve(root, linked)
         if finishing:
             report = manifest(finishing, sequence, roles, destination.name, frame_size, frame_count, sections,
                               intro, inset_count, captions, placed, opening_zoom)
+            if resolve:
+                report['notes'] = [note.replace('Premiere', 'DaVinci Resolve') for note in report['notes']]
             (staging / report_path.name).write_text(json.dumps(report, indent=2, ensure_ascii=False) + '\n', encoding='utf-8')
         if not tall:
             _markers(sequence, layout, segments, section_starts, spans or {})

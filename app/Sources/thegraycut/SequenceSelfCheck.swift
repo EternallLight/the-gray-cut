@@ -466,7 +466,7 @@ func runSequenceSelfCheck() async -> Bool {
         model.sequences = model.sequences.map { $0.id == "short1" ? SequenceInfo(id: $0.id, name: "Short 1/2: hook", width: $0.width, height: $0.height) : $0 }
         let shortFiles = ExportKind.allCases.map { $0.destination(in: exports, project: model.exportName).lastPathComponent }
         check("every subtitle and word file of a short takes the short's name",
-              shortFiles == ["Short 1-2- hook.xml", "Short 1-2- hook.otio", "Short 1-2- hook subtitles.srt", "Short 1-2- hook subtitles.txt",
+              shortFiles == ["Short 1-2- hook.xml", "Short 1-2- hook Resolve.xml", "Short 1-2- hook.otio", "Short 1-2- hook subtitles.srt", "Short 1-2- hook subtitles.txt",
                              "Short 1-2- hook words.srt", "Short 1-2- hook words.txt", "chapters.txt", "screencasts.txt", "footage map.txt", "Short 1-2- hook.mp4"],
               "\(shortFiles)")
     } catch {

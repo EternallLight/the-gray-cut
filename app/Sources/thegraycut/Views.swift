@@ -965,16 +965,21 @@ struct ExportModal: View {
                     .font(.caption).foregroundColor(GC.muted)
                     .fixedSize(horizontal: false, vertical: true)
             }
-            Text("Premiere XML preserves the full track arrangement. MP4 renders the preview picture and audio mix, including \(model.timeline?.tall != nil ? "screencasts and the talking head" : "screencasts, highlights and the small talking head"). Output QA is not available for MP4 exports made from the preview timeline.")
+            Text("Premiere and Resolve XML preserve the full track arrangement. MP4 renders the preview picture and audio mix, including \(model.timeline?.tall != nil ? "screencasts and the talking head" : "screencasts, highlights and the small talking head"). Output QA is not available for MP4 exports made from the preview timeline.")
                 .font(.caption).foregroundColor(GC.muted).fixedSize(horizontal: false, vertical: true)
-            if selected.contains(.xml) || selected.contains(.otio) {
+            if selected.contains(where: \.isXML) || selected.contains(.otio) {
                 Text("XML preserves separate audio tracks, channel content, fades and the selected mix. OTIO is video-only and rejects unsupported flexible arrangements.")
                     .font(.caption).foregroundColor(GC.muted)
                     .fixedSize(horizontal: false, vertical: true)
             }
-            if selected.contains(.xml) {
-                Text("Original videos stay linked to their current locations. Keep the supporting media folder with the XML. Highlight and dimming layers are baked from this arrangement, including the clips that cover them. Moving, trimming or restacking pictures in Premiere can leave them out of date, so export again after such changes.")
+            if selected.contains(where: \.isXML) {
+                Text("Original videos stay linked to their current locations. Keep the supporting media folder with the XML. Highlight and dimming layers are baked from this arrangement, including the clips that cover them. Moving, trimming or restacking pictures in your editor can leave them out of date, so export again after such changes.")
                     .font(.caption).foregroundColor(GC.warn)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            if selected.contains(.resolve) {
+                Text("In DaVinci Resolve, open the file with File > Import > Timeline…. Import each file into a new Resolve project, because an import can change the size of the timelines already in the project. Clips arrive flat instead of nested, and Resolve does not keep track names.")
+                    .font(.caption).foregroundColor(GC.muted)
                     .fixedSize(horizontal: false, vertical: true)
             }
             HStack {
