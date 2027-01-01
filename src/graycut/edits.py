@@ -35,6 +35,7 @@ from pathlib import Path
 
 from .models import Attempt, EditSegment, Sentence, SpokenToken
 from .sequences import AI_RUNS, EDITS, EDITS_LOCK, EDITS_REQUIRED, HISTORY, MAIN, sequence_path
+from .template import TUTORIAL
 from .store import atomic_write
 from .timeutil import snap
 from . import ingest, trim
@@ -68,6 +69,7 @@ class EditContext:
     whole_bin: bool = False
     sequence: str = MAIN
     frame_size: tuple | None = None
+    template: dict = field(default_factory=lambda: TUTORIAL)
 
 
 def _index(segs: list[EditSegment], seg_id) -> int | None:
@@ -609,7 +611,7 @@ def apply_group(state: ReplayState, op: dict, ctx: EditContext, accepting_op_id:
         start = deepcopy(state)
         if op.get('footprint') and start.layout is None:
             from .tracks import default_layout, project_layout
-            baseline = default_layout(start.segments, start.overlays, ctx.assets, ctx.timebase)
+            baseline = default_layout(start.segments, start.overlays, ctx.assets, ctx.timebase, ctx.template)
             start.layout = {**baseline, 'baseline': baseline}
             start.segments, start.overlays = project_layout(start.layout, start.segments, start.overlays)
         trial = replay_edits([], group_ids(op), replace(ctx, graphics=None), start=start, accepting_op_id=accepting_op_id)
@@ -834,13 +836,13 @@ def replay_edits(base: list[EditSegment], ops: list[dict], ctx: EditContext, *,
             marks.append((len(ops) - k, pickle.dumps(ReplayState(segs, log, ctx.assets, corrections, constraints,
                                                                  media, overlays, layout))))
         from .tracks import default_layout, sync_layout, apply_layout, project_layout, merge_video_fades, follow_fades, insert_intro, validate_layout, occupied
-        baseline = default_layout(segs, overlays, ctx.assets, ctx.timebase)
+        baseline = default_layout(segs, overlays, ctx.assets, ctx.timebase, ctx.template)
         layout = sync_layout(layout, baseline, ctx.assets)
         if 'graphics' in op and ctx.sequence == MAIN:
             from .motion_graphics import apply_facts, decode_facts
             segs, overlays, layout, media, ctx.assets, _ = apply_facts(
                 segs, overlays, layout, media, ctx.assets, decode_facts(op['graphics']), ctx.timebase)
-            baseline = default_layout(segs, overlays, ctx.assets, ctx.timebase)
+            baseline = default_layout(segs, overlays, ctx.assets, ctx.timebase, ctx.template)
         if op.get('kind') == 'timeline_edit':
             try:
                 layout = apply_layout(layout or {**baseline, 'baseline': baseline}, op, ctx.assets, ctx.timebase, media.values(),

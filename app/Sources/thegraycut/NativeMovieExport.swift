@@ -55,6 +55,7 @@ func writeNativeMovie(_ timeline: Timeline, to destination: URL, progress: @esca
 
 extension AppModel {
     func exportRefusal(_ kind: ExportKind) -> String? {
+        if !has("talking_head"), timeline?.trackLayout?.clips.isEmpty == true { return "Add a clip first" }
         if kind == .mp4, timeline != nil { return nil }
         if kind == .footageMap, !hasMappedFootage { return "Map footage first." }
         return timeline?.exportRefusals[kind.rawValue]
@@ -88,6 +89,6 @@ extension AppModel {
             }
         }
         try await movieExportTask!.value
-        return try JSONSerialization.data(withJSONObject: ["out": url.path, "warnings": ["Output QA does not yet support MP4 exports made from the preview timeline."]])
+        return try JSONSerialization.data(withJSONObject: ["out": url.path, "warnings": has("talking_head") ? ["Output QA does not yet support MP4 exports made from the preview timeline."] : []])
     }
 }

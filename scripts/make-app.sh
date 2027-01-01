@@ -20,6 +20,7 @@ mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
 cp app/.build/release/thegraycut "$APP/Contents/MacOS/thegraycut"
 strip -S "$APP/Contents/MacOS/thegraycut"
 cp -R app/.build/release/thegraycut_thegraycut.bundle "$APP/Contents/Resources/"
+cp -R src/graycut/templates "$APP/Contents/Resources/templates"
 
 # ---- bundled engine: relocatable CPython + frozen site-packages -------------
 # python-build-standalone via uv (relocatable by construction); deps from the

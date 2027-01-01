@@ -17,7 +17,8 @@ struct RootView: View {
             } else {
                 switch model.phase {
                 case .setup:
-                    if model.scriptFreeSetup || model.hasProject { SetupView() }
+                    if model.hasProject, !model.has("talking_head") { FailedToOpenView() }
+                    else if model.scriptFreeSetup || model.hasProject { SetupView() }
                     else { NewProjectView() }
                 case .running: RunView()
                 case .review: EmptyView()
@@ -40,6 +41,37 @@ struct RootView: View {
         .sheet(item: $model.runReview) { AIRunReviewSheet(details: $0).environmentObject(model) }
         .sheet(item: $model.sourcePreview) { SourcePreviewSheet(preview: $0) }
         .sheet(isPresented: Binding(get: { model.showHelp && !model.showCoverageSheet }, set: { model.showHelp = $0 })) { HelpView(topic: model.helpTopic) }
+    }
+}
+
+struct FailedToOpenView: View {
+    @EnvironmentObject var model: AppModel
+
+    var body: some View {
+        VStack(spacing: 0) {
+            GCToolbar(title: "The Gray Cut", subtitle: model.projectName) { SettingsButton() }
+            VStack(spacing: 16) {
+                Text("This project is not open").font(.system(size: 18, weight: .semibold)).foregroundColor(GC.text)
+                ErrorNotice()
+                Button("Retry") { model.run() }
+                    .buttonStyle(GCButtonStyle(variant: .primary)).keyboardShortcut(.defaultAction)
+                RecoverHistoryButton()
+            }
+            .padding(24).frame(maxWidth: 560).frame(maxWidth: .infinity, maxHeight: .infinity)
+        }
+        .background(GC.mainBg)
+    }
+}
+
+struct RecoverHistoryButton: View {
+    @EnvironmentObject var model: AppModel
+
+    var body: some View {
+        Button { model.inspectRecovery() } label: {
+            Label("Recover saved edit history…", systemImage: "clock.arrow.circlepath")
+                .font(.system(size: 12.5)).foregroundColor(GC.muted)
+        }
+        .buttonStyle(.plain)
     }
 }
 
@@ -239,13 +271,7 @@ struct SetupView: View {
                 }
             }
             ErrorNotice()
-            if model.hasProject {
-                Button { model.inspectRecovery() } label: {
-                    Label("Recover saved edit history…", systemImage: "clock.arrow.circlepath")
-                        .font(.system(size: 12.5)).foregroundColor(GC.muted)
-                }
-                .buttonStyle(.plain)
-            }
+            if model.hasProject { RecoverHistoryButton() }
         }
         .padding(.horizontal, 24).padding(.top, 22).padding(.bottom, 20)
     }
@@ -692,17 +718,19 @@ struct ReviewView: View {
                             } else { TimelineStrip() }
                             EditBar().disabled(!model.canEditTimeline)
                         }
-                        .frame(minHeight: 250)
-                        VStack(spacing: 0) {
-                            tabs
-                            switch tab {
-                            case 0: TranscriptPanel(original: false, query: query)
-                            case 1: ReviewPanel(query: query)
-                            case 2: TranscriptPanel(original: true, query: query)
-                            default: ScriptPanel(query: query)
+                        .frame(minHeight: 250, maxHeight: model.has("talking_head") ? nil : .infinity, alignment: .top)
+                        if model.has("talking_head") || !model.reviewItems.isEmpty {
+                            VStack(spacing: 0) {
+                                tabs
+                                switch shownTab {
+                                case 0: TranscriptPanel(original: false, query: query)
+                                case 1: ReviewPanel(query: query)
+                                case 2: TranscriptPanel(original: true, query: query)
+                                default: ScriptPanel(query: query)
+                                }
                             }
+                            .frame(minHeight: 120)
                         }
-                        .frame(minHeight: 120)
                     }
                 }
                 .overlay(alignment: .bottom) { ToastHost() }
@@ -721,10 +749,14 @@ struct ReviewView: View {
         return Double(format.width) / Double(format.height)
     }
 
+    private var shownTab: Int { model.has("talking_head") ? tab : 1 }
+
     private var toolbar: some View {
-        let takes = model.inputURLs.count
+        let head = model.has("talking_head")
+        let count = head ? model.inputURLs.count : model.mediaEntries.count
+        let screencasts = head ? " · \(model.mediaEntries.filter { $0.role == "screencast" }.count) screencasts" : ""
         return GCToolbar(title: model.projectName.isEmpty ? "The Gray Cut" : model.projectName,
-                         subtitle: "\(mmss(model.timeline?.totalSeconds ?? 0)) · \(takes) take\(takes == 1 ? "" : "s") · \(model.mediaEntries.filter { $0.role == "screencast" }.count) screencasts") {
+                         subtitle: "\(mmss(model.timeline?.totalSeconds ?? 0)) · \(count) \(head ? "take" : "file")\(count == 1 ? "" : "s")\(screencasts)") {
             HStack(spacing: 2) {
                 GCIconButton(symbol: "arrow.uturn.backward", help: "Undo (⌘Z)") { model.undo() }
                     .disabled(!model.canUndo || !model.canEditTimeline)
@@ -732,23 +764,25 @@ struct ReviewView: View {
                     .disabled(!model.canRedo || !model.canEditTimeline)
             }
             separator
-            HStack(spacing: 2) {
-                ToolbarButton(symbol: "checkmark.shield", title: "Output QA") { model.runOutputQA() }
-                    .disabled(!model.hasRenderedMP4 || model.isExporting || model.fillOrMapBusy)
-                    .help("Transcribe the rendered MP4 and flag missing sentences, repeats "
-                          + "and long silences in the Review tab. Render an MP4 first.")
-                ToolbarButton(symbol: "book", title: "Lexicon") { showLexicon = true }
-                    .help("Edit dictionary words and their spoken forms")
-                if model.aiEditMode {
-                    ToolbarButton(symbol: "sparkles", title: "AI edit", active: model.sidePanel == .ai, busy: model.aiBusy) {
-                        model.toggleSidePanel(.ai)
+            if head {
+                HStack(spacing: 2) {
+                    ToolbarButton(symbol: "checkmark.shield", title: "Output QA") { model.runOutputQA() }
+                        .disabled(!model.hasRenderedMP4 || model.isExporting || model.fillOrMapBusy)
+                        .help("Transcribe the rendered MP4 and flag missing sentences, repeats "
+                              + "and long silences in the Review tab. Render an MP4 first.")
+                    ToolbarButton(symbol: "book", title: "Lexicon") { showLexicon = true }
+                        .help("Edit dictionary words and their spoken forms")
+                    if model.aiEditMode {
+                        ToolbarButton(symbol: "sparkles", title: "AI edit", active: model.sidePanel == .ai, busy: model.aiBusy) {
+                            model.toggleSidePanel(.ai)
+                        }
+                        .help(model.sidePanel == .ai ? "Hide the AI edit inspector" : "Show the AI edit inspector")
                     }
-                    .help(model.sidePanel == .ai ? "Hide the AI edit inspector" : "Show the AI edit inspector")
                 }
+                separator
             }
-            separator
             HStack(spacing: 2) {
-                planCoverage
+                if head { planCoverage }
                 ToolbarButton(symbol: "slider.horizontal.3", title: "Clip", active: model.sidePanel == .clip) {
                     model.toggleSidePanel(.clip)
                 }.help(model.sidePanel == .clip ? "Hide clip properties" : "Show properties of the selected clip")
@@ -797,35 +831,40 @@ struct ReviewView: View {
     }
 
     private var tabs: some View {
-        HStack(spacing: 10) {
+        let head = model.has("talking_head")
+        return HStack(spacing: 10) {
             HStack(spacing: 2) {
-                tabButton(0, "Edited")
+                if head { tabButton(0, "Edited") }
                 tabButton(1, "Review", badge: model.reviewOutstanding)
-                tabButton(2, "Original")
-                tabButton(3, "Script target")
+                if head {
+                    tabButton(2, "Original")
+                    tabButton(3, "Script target")
+                }
             }
             .padding(2)
             .background(RoundedRectangle(cornerRadius: 7).fill(GC.segTrack))
             Spacer(minLength: 8)
-            HStack(spacing: 6) {
-                Image(systemName: "magnifyingglass").font(.system(size: 11)).foregroundColor(GC.dim)
-                TextField("Find in transcript", text: $query).textFieldStyle(.plain).font(.system(size: 12))
-                if !query.isEmpty {
-                    Button { query = "" } label: {
-                        Image(systemName: "xmark.circle.fill").foregroundColor(GC.dim)
+            if head {
+                HStack(spacing: 6) {
+                    Image(systemName: "magnifyingglass").font(.system(size: 11)).foregroundColor(GC.dim)
+                    TextField("Find in transcript", text: $query).textFieldStyle(.plain).font(.system(size: 12))
+                    if !query.isEmpty {
+                        Button { query = "" } label: {
+                            Image(systemName: "xmark.circle.fill").foregroundColor(GC.dim)
+                        }
+                        .buttonStyle(.plain).accessibilityLabel("Clear search")
                     }
-                    .buttonStyle(.plain).accessibilityLabel("Clear search")
                 }
+                .padding(.horizontal, 8).frame(width: 190, height: 25)
+                .gcInset(radius: 6)
             }
-            .padding(.horizontal, 8).frame(width: 190, height: 25)
-            .gcInset(radius: 6)
         }
         .padding(.horizontal, 16).padding(.top, 8).padding(.bottom, 8)
         .overlay(alignment: .bottom) { Rectangle().fill(GC.border2).frame(height: 0.5) }
     }
 
     private func tabButton(_ value: Int, _ label: String, badge: Int = 0) -> some View {
-        let on = tab == value
+        let on = shownTab == value
         return Button { tab = value } label: {
             HStack(spacing: 5) {
                 Text(label).font(.system(size: 12, weight: on ? .medium : .regular)).foregroundColor(GC.text)
@@ -935,7 +974,7 @@ struct ExportModal: View {
         VStack(alignment: .leading, spacing: 16) {
             Text("Export")
                 .font(.system(size: 18, weight: .bold)).foregroundColor(GC.text)
-            ForEach(ExportKind.allCases.filter { $0 != .footageMap || model.hasMappedFootage }, id: \.self) { kind in
+            ForEach(ExportKind.allCases.filter { model.has("talking_head") ? $0 != .footageMap || model.hasMappedFootage : $0.isXML || $0 == .mp4 }, id: \.self) { kind in
                 let refusal = model.exportRefusal(kind)
                 Toggle(kind.label, isOn: Binding(
                     get: { selected.contains(kind) },
@@ -966,10 +1005,13 @@ struct ExportModal: View {
                     .font(.caption).foregroundColor(GC.muted)
                     .fixedSize(horizontal: false, vertical: true)
             }
-            Text("Premiere and Resolve XML preserve the full track arrangement. MP4 renders the preview picture and audio mix, including \(model.timeline?.tall != nil ? "screencasts and the talking head" : "screencasts, highlights and the small talking head"). Output QA is not available for MP4 exports made from the preview timeline.")
+            let shown = model.timeline?.tall != nil ? "screencasts and the talking head" : "screencasts, highlights and the small talking head"
+            Text("Premiere and Resolve XML preserve the full track arrangement. MP4 renders the preview picture and audio mix"
+                 + (model.has("talking_head") ? ", including \(shown). Output QA is not available for MP4 exports made from the preview timeline." : "."))
                 .font(.caption).foregroundColor(GC.muted).fixedSize(horizontal: false, vertical: true)
             if selected.contains(where: \.isXML) || selected.contains(.otio) {
-                Text("XML preserves separate audio tracks, channel content, fades and the selected mix. OTIO is video-only and rejects unsupported flexible arrangements.")
+                Text("XML preserves separate audio tracks, channel content, fades and the selected mix."
+                     + (model.has("talking_head") ? " OTIO is video-only and rejects unsupported flexible arrangements." : ""))
                     .font(.caption).foregroundColor(GC.muted)
                     .fixedSize(horizontal: false, vertical: true)
             }
@@ -1187,16 +1229,18 @@ struct TransportBar: View {
             .accessibilityLabel(model.isPlaying ? "Pause" : "Play")
 
             TimeReadout(transport: model.transport, totalS: model.timeline?.totalSeconds ?? 0)
-            ViewThatFits(in: .horizontal) {
-                HStack(spacing: 5) {
-                    pill("\(max(0, (model.timeline?.segments.count ?? 0) - 1)) cuts", dot: nil)
-                    let screencasts = model.timeline?.overlays.filter { !$0.isGraphics }.count ?? 0
-                    let graphics = model.timeline?.overlays.filter { $0.isGraphics }.count ?? 0
-                    if screencasts > 0 { pill("\(screencasts) screencast clip\(screencasts == 1 ? "" : "s")", dot: GC.screencast) }
-                    if graphics > 0 { pill("\(graphics) graphics clip\(graphics == 1 ? "" : "s")", dot: GC.graphics) }
-                    if let s = model.summary { pill("\(s.flaggedSegments) flagged", dot: GC.warn, round: true) }
+            if model.has("talking_head") {
+                ViewThatFits(in: .horizontal) {
+                    HStack(spacing: 5) {
+                        pill("\(max(0, (model.timeline?.segments.count ?? 0) - 1)) cuts", dot: nil)
+                        let screencasts = model.timeline?.overlays.filter { !$0.isGraphics }.count ?? 0
+                        let graphics = model.timeline?.overlays.filter { $0.isGraphics }.count ?? 0
+                        if screencasts > 0 { pill("\(screencasts) screencast clip\(screencasts == 1 ? "" : "s")", dot: GC.screencast) }
+                        if graphics > 0 { pill("\(graphics) graphics clip\(graphics == 1 ? "" : "s")", dot: GC.graphics) }
+                        if let s = model.summary { pill("\(s.flaggedSegments) flagged", dot: GC.warn, round: true) }
+                    }
+                    Color.clear.frame(width: 0, height: 0)
                 }
-                Color.clear.frame(width: 0, height: 0)
             }
             Spacer(minLength: 8)
             CaptionsControl()
@@ -2541,7 +2585,7 @@ struct ReviewPanel: View {
     var query = ""
     var body: some View {
         VStack(spacing: 0) {
-            if !model.cutNumbers.isEmpty {
+            if !model.cutNumbers.isEmpty, model.has("talking_head") {
                 Text(model.cutNumbers)
                     .font(.system(size: 12)).foregroundColor(GC.muted)
                     .lineLimit(1).minimumScaleFactor(0.8)

@@ -6,7 +6,7 @@ import unittest
 from pathlib import Path
 
 SCRIPT = Path(__file__).resolve().parents[1] / 'scripts' / 'regression.sh'
-ENGINE_CHECKS = ['--screen-text-selfcheck', '--broll-selfcheck', '--chat-selfcheck', '--sequence-selfcheck',
+ENGINE_CHECKS = ['--blank-selfcheck', '--screen-text-selfcheck', '--broll-selfcheck', '--chat-selfcheck', '--sequence-selfcheck',
                  '--setup-checklist-selfcheck']
 
 

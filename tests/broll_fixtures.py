@@ -6,9 +6,9 @@ import numpy as np
 WORD = (304, 293, 468, 350)
 
 
-def tiny_media(directory, name='screen.mp4', audio=True, color='blue', channels=1, seconds=3):
+def tiny_media(directory, name='screen.mp4', audio=True, color='blue', channels=1, seconds=3, size='32x32'):
     path = Path(directory) / name
-    command = ['ffmpeg', '-y', '-v', 'error', '-f', 'lavfi', '-i', f'color=c={color}:s=32x32:r=30:d={seconds}']
+    command = ['ffmpeg', '-y', '-v', 'error', '-f', 'lavfi', '-i', f'color=c={color}:s={size}:r=30:d={seconds}']
     if audio:
         command += ['-f', 'lavfi', '-i', f'sine=frequency=440:sample_rate=16000:duration={seconds}']
     command += ['-c:v', 'libx264', '-pix_fmt', 'yuv420p']

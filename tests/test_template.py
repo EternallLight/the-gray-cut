@@ -1,0 +1,187 @@
+import io
+import json
+import shutil
+import tempfile
+import unittest
+import wave
+import xml.etree.ElementTree as ET
+from dataclasses import replace
+from pathlib import Path
+from types import SimpleNamespace
+
+from broll_fixtures import tiny_media
+from graycut import chat, template
+from graycut.broll_media import register_media
+from graycut.export_xmeml import sequence_size
+from graycut.server import HistoryError, RpcError, Server
+from graycut.tracks import default_layout
+
+
+class TutorialTests(unittest.TestCase):
+    def test_projects_without_a_template_file_keep_their_six_starting_tracks(self):
+        tracks = default_layout([], [], {})['tracks']
+        self.assertEqual([(t['id'], t['kind'], t['name'], t['required'], t['gain_db']) for t in tracks], [
+            ('v1', 'video', 'Talking head', True, 0.0), ('v2', 'video', 'Screencasts', False, 0.0),
+            ('v3', 'video', 'Graphics', False, 0.0), ('a1', 'audio', 'Narration', True, 0.0),
+            ('a2', 'audio', 'Graphics sound', False, -10.0), ('a3', 'audio', 'Source audio', False, 0.0)])
+        self.assertTrue(all(type(t['gain_db']) is float for t in tracks))
+
+
+class BlankTests(unittest.TestCase):
+    def setUp(self):
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        self.root = Path(folder.name)
+        self.project = self.root / 'project'
+        self.project.mkdir()
+        (self.project / 'project.json').write_text('{}')
+        shutil.copy(template.FOLDER / 'blank.json', self.project / template.FILE)
+        self.server = self.opened()
+
+    def opened(self):
+        server = Server(io.StringIO())
+        server.m_project_open({'project': str(self.project), 'inputs': []})
+        server._align()
+        return server
+
+    def add(self, *names):
+        self.server.m_media_add({'paths': [tiny_media(self.root, name) for name in names]})
+        return {entry.asset.filename: entry for entry in self.server._last.media.values()}
+
+    def edit(self, **op):
+        self.server.m_edits_apply({'kind': 'timeline_edit', **op})
+
+    def clips(self, server=None):
+        return [(c['track_id'], c['start_frame'], c['duration_frames'], c['suppressed'])
+                for c in (server or self.server)._last.layout['clips']]
+
+    def export(self, **options):
+        out = self.root / 'out.xml'
+        self.server.m_export({'out_xml': str(out), 'track_export': True, **options})
+        return ET.parse(out).getroot(), json.loads(out.with_name('out finishing.json').read_text())
+
+    def test_clips_go_from_the_media_list_to_an_export_without_a_script_or_takes(self):
+        self.assertEqual([t['id'] for t in self.server.m_timeline_get({})['track_layout']['tracks']], ['v1', 'v2', 'a1', 'a2'])
+        with self.assertRaisesRegex(RpcError, 'Add a clip first'):
+            self.export()
+        with wave.open(str(self.root / 'music.wav'), 'wb') as sound:
+            sound.setparams((1, 2, 16000, 0, 'NONE', ''))
+            sound.writeframes(bytes(64000))
+        self.server.m_media_add({'paths': [str(self.root / 'music.wav')]})
+        media = self.add('holiday.mp4', 'my-intro.mp4')
+        self.assertEqual({name: entry.role for name, entry in media.items()},
+                         {'music.wav': 'audio', 'holiday.mp4': 'video', 'my-intro.mp4': 'video'})
+        self.edit(action='place', asset_id=media['holiday.mp4'].asset.id, track_id='v1', start_frame=0)
+        self.edit(action='place', asset_id=media['my-intro.mp4'].asset.id, track_id='v2', start_frame=90)
+        self.edit(action='place', asset_id=media['music.wav'].asset.id, track_id='a2', start_frame=0)
+        first = next(c['id'] for c in self.server._last.layout['clips'] if c['track_id'] == 'v1')
+        self.edit(action='split_clips', clip_ids=[first], at_frame=30)
+        placed = self.clips()
+        self.assertEqual(sorted(placed), [('a1', 0, 30, False), ('a1', 30, 60, False), ('a1', 90, 90, False), ('a2', 0, 60, False),
+                                          ('v1', 0, 30, False), ('v1', 30, 60, False), ('v2', 90, 90, False)])
+        source = self.server.m_screen_text_sources({})['sources'][0]
+        self.server.m_screen_text_save({'asset_id': source['asset_id'], 'source_sha256': source['sha256'],
+                                        'start_s': 0, 'end_s': 1, 'hits': []})
+        self.assertEqual(len(self.server.m_screen_text_sources({})['sources']), 2)
+        root, report = self.export(finishing_kit='/no/such/kit.json')
+        self.assertEqual({item.findtext('enabled') for item in root.iter('clipitem')}, {'TRUE'})
+        self.assertEqual((report['presets'], report['notes'], {track['role'] for track in report['tracks']}),
+                         ({}, [], {'video', 'audio'}))
+        self.assertEqual(self.clips(self.opened()), placed)
+
+    def test_clips_can_be_moved_and_pasted_onto_the_first_video_track(self):
+        media = self.add('holiday.mp4')
+        self.edit(action='place', asset_id=media['holiday.mp4'].asset.id, track_id='v2', start_frame=0)
+        clip = next(c['id'] for c in self.server._last.layout['clips'] if c['kind'] == 'video')
+        self.edit(action='move_clips', clip_ids=[clip], delta_frames=0, track_targets={clip: 'v1'})
+        copied = self.server.m_clipboard_copy({'clip_ids': [clip], 'expected_revision': self.server._session.history.revision})
+        self.edit(action='paste_clips', snapshot=copied, start_frame=200)
+        self.assertEqual([c[:2] for c in self.clips() if c[0][0] == 'v'], [('v1', 0), ('v1', 200)])
+
+    def test_files_of_other_templates_are_refused(self):
+        with self.assertRaises(RpcError):
+            self.server.m_media_add({'paths': [tiny_media(self.root, 'screen.mp4')], 'role': 'screencast'})
+        with self.assertRaises(ValueError):
+            register_media([tiny_media(self.root, 'holiday.mp4')], 'video', {}, 30)
+
+    def test_every_track_can_be_deleted(self):
+        media = self.add('holiday.mp4')
+        self.edit(action='place', asset_id=media['holiday.mp4'].asset.id, track_id='v2', start_frame=0)
+        self.edit(action='remove_track', track_id='v1')
+        self.assertEqual([t['id'] for t in self.opened()._last.layout['tracks']], ['v2', 'a1', 'a2'])
+
+    def test_a_sequence_of_any_size_is_an_ordinary_sequence(self):
+        media = self.add('phone.mp4')
+        for shape, size in (({'shape': 'tall'}, ['1080', '1920']), ({'width': 1080, 'height': 1920}, ['1080', '1920']),
+                            ({'width': 1280, 'height': 720}, ['1280', '720'])):
+            with self.subTest(shape):
+                made = self.server.m_sequences_create({'name': 'Tall', **shape})['sequence']['id']
+                self.server.m_sequences_open({'id': made})
+                self.edit(action='place', asset_id=media['phone.mp4'].asset.id, track_id='v1', start_frame=0)
+                self.assertNotIn('tall', self.server.m_timeline_get({}))
+                self.assertIsNone(self.server._shorts_layout())
+                self.assertFalse(any('shorts_layout' in row for row in self.server.m_sequences_list({})['sequences']))
+                root, report = self.export()
+                self.assertEqual([root.findtext(f'.//format/samplecharacteristics/{side}') for side in ('width', 'height')], size)
+                self.assertEqual({item.findtext('enabled') for item in root.iter('clipitem')}, {'TRUE'})
+                self.assertEqual([track['role'] for track in report['tracks']], ['video', 'video', 'audio', 'audio'])
+
+    def test_a_hidden_vertical_clip_does_not_decide_the_size(self):
+        entry = self.add('holiday.mp4')['holiday.mp4']
+        tall, wide = (replace(entry.asset, id=name, width=w, height=h) for name, w, h in (('tall', 1080, 1920), ('wide', 1920, 1080)))
+        self.assertEqual(sequence_size({'tall': tall, 'wide': wide}, [replace(entry, asset=wide)]), (1920, 1080))
+
+    def test_a_hidden_clip_does_not_decide_the_size_of_an_export_or_a_new_sequence(self):
+        self.server.m_media_add({'paths': [tiny_media(self.root, 'tall.mp4', size='36x64'), tiny_media(self.root, 'wide.mp4', size='64x36')]})
+        media = {entry.asset.filename: entry for entry in self.server._last.media.values()}
+        self.server.m_media_hide({'media_id': media['tall.mp4'].id})
+        self.edit(action='place', asset_id=media['wide.mp4'].asset.id, track_id='v1', start_frame=0)
+        root, _ = self.export()
+        self.assertEqual([root.findtext(f'.//format/samplecharacteristics/{side}') for side in ('width', 'height')], ['64', '36'])
+        for made in (self.server.m_sequences_duplicate({'id': 'main'}), self.server.m_sequences_create({'name': 'Wide', 'shape': 'wide'})):
+            self.assertEqual((made['sequence']['width'], made['sequence']['height']), (64, 36))
+
+    def test_review_shows_private_text_but_no_pacing_advice_or_left_out_lines(self):
+        asset = self.add('holiday.mp4')['holiday.mp4'].asset
+        for start in (0, 1000):
+            self.edit(action='place', asset_id=asset.id, track_id='v1', start_frame=start)
+        self.server.m_screen_text_save({'asset_id': asset.id, 'source_sha256': asset.sha256, 'start_s': 0, 'end_s': 3, 'hits': [
+            {'kind': 'email', 'start_s': 1, 'end_s': 2, 'box': {'x': 0, 'y': 0, 'width': 0.5, 'height': 0.5}}]})
+        found = self.server.m_review_get({})
+        self.assertEqual(([item['key'].split(':')[0] for item in found['items']], found['cut_numbers']), (['private-text'] * 2, ''))
+        with self.assertRaisesRegex(RpcError, 'not in the Review list'):
+            self.server.m_edits_apply({'kind': 'put_back', 'key': f'extra-line:{asset.sha256[:12]}:0.000'})
+
+    def test_the_chat_knows_that_there_is_no_talking_head(self):
+        tutorial = SimpleNamespace(_has=lambda kind: kind in template.TUTORIAL['files'], _features={'graphics_jobs', 'render_graphics'})
+        self.server._features = tutorial._features
+        self.assertNotIn(chat.NO_TAKES, chat.instructions(tutorial))
+        self.assertEqual(chat._kinds(tutorial), (*chat.OFFERED_KINDS, 'render_graphics'))
+        self.assertTrue(chat.instructions(self.server).endswith(chat.NO_TAKES))
+        self.assertEqual(chat._kinds(self.server), ('export_xml',))
+        tools = {spec['name']: spec for spec in chat.offered_tools(self.server)}
+        self.assertFalse(tools.keys() & {*chat.GRAPHICS_TOOLS, *chat.SCENE_TOOLS, 'set_lexicon'})
+        self.assertEqual(tools['offer_job']['inputSchema']['properties'], {'kind': {'type': 'string', 'enum': ['export_xml']}})
+
+    def test_a_template_file_that_cannot_be_used_stops_the_project_from_opening(self):
+        blank = json.loads((template.FOLDER / 'blank.json').read_text())
+        track = blank['tracks'][0]
+        for reason, text in (('Expecting', '{'), ('newer version', json.dumps({**blank, 'version': 2})),
+                             ('tracks', json.dumps({**blank, 'tracks': [track, track]})),
+                             *(('tracks', json.dumps({**blank, 'tracks': [{**track, **wrong}]})) for wrong in (
+                                 {'gain_db': 'loud'}, {'gain_db': 40}, {'gain_db': float('nan')}, {'id': ''}, {'id': 1},
+                                 {'kind': 'text'}, {'name': 1})),
+                             ('kinds of files', json.dumps({**blank, 'files': ['video', 'slides']})),
+                             ('kinds of files', json.dumps({**blank, 'files': ['audio']}))):
+            with self.subTest(text[-40:]):
+                (self.project / template.FILE).write_text(text)
+                with self.assertRaisesRegex(HistoryError, f'Cannot read .*{template.FILE}: .*{reason}'):
+                    self.opened()
+        (self.project / template.FILE).unlink()
+        (self.project / template.FILE).symlink_to(self.root / 'gone.json')
+        with self.assertRaisesRegex(HistoryError, 'Cannot read'):
+            self.opened()
+
+
+if __name__ == '__main__':
+    unittest.main()

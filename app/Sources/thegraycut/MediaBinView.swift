@@ -118,7 +118,7 @@ struct MediaBinView: View {
         groups.append(BinGroup(key: "script", title: "Script", swatch: GC.muted, count: nil, items: scriptName.map { [
             BinItem(id: "script", type: nil, name: $0, subtitle: "\(model.brollSections.count) sections", duration: nil, selected: picked == "script")] } ?? []))
         groups.append(BinGroup(key: "talking_head", title: "Talking head", swatch: GC.talkingHead, count: takes.count, items: takes))
-        for (role, title) in [("screencast", "Screencasts"), ("motion_graphics", "Motion graphics"), ("intro", "Intro"), ("audio", "Audio")] {
+        for (role, title) in [("video", "Videos"), ("screencast", "Screencasts"), ("motion_graphics", "Motion graphics"), ("intro", "Intro"), ("audio", "Audio")] {
             if role == "motion_graphics", let state = graphicsState, !state.scenes.isEmpty || !state.problems.isEmpty {
                 let (rows, loose) = graphicsListRows(state, entries: model.mediaEntries, timeline: model.timeline)
                 let items = media(role, loose)
@@ -129,7 +129,7 @@ struct MediaBinView: View {
             let items = media(role)
             groups.append(BinGroup(key: role, title: title, swatch: ClipType(mediaRole: role).color, count: items.count, items: items))
         }
-        return groups
+        return groups.filter { $0.key == "sequences" || model.has($0.key == "video_folder" ? "script" : $0.key) || !$0.items.isEmpty }
     }
 
     @ViewBuilder private func section(_ group: BinGroup) -> some View {
@@ -275,12 +275,14 @@ struct MediaBinView: View {
         Menu {
             Button { model.chooseProjectMedia() } label: { Label("Add media…", systemImage: "film") }
                 .keyboardShortcut("i").disabled(!model.canEditTimeline)
-            Button { model.chooseMotionGraphics() } label: { Label("Import motion graphics…", systemImage: "square.and.arrow.down") }
-                .keyboardShortcut("i", modifiers: [.command, .shift])
-                .disabled(!model.canEditTimeline || model.importMotionGraphicsBlocker != nil)
-            Divider()
-            Button { model.writeMotionGraphicsBrief() } label: { Label("Write motion-graphics brief…", systemImage: "square.and.pencil") }
-                .disabled(model.briefBlocker != nil)
+            if model.has("motion_graphics") {
+                Button { model.chooseMotionGraphics() } label: { Label("Import motion graphics…", systemImage: "square.and.arrow.down") }
+                    .keyboardShortcut("i", modifiers: [.command, .shift])
+                    .disabled(!model.canEditTimeline || model.importMotionGraphicsBlocker != nil)
+                Divider()
+                Button { model.writeMotionGraphicsBrief() } label: { Label("Write motion-graphics brief…", systemImage: "square.and.pencil") }
+                    .disabled(model.briefBlocker != nil)
+            }
         } label: { Image(systemName: "plus") }
             .menuStyle(.borderlessButton).menuIndicator(.visible).fixedSize()
             .help("Add media").accessibilityLabel("Add")
@@ -595,8 +597,8 @@ struct BinTile: View {
             GC.graphicsTile
             RoundedRectangle(cornerRadius: 1.5).fill(.white.opacity(0.28)).frame(width: 13, height: 2).offset(x: 7, y: 11)
             RoundedRectangle(cornerRadius: 1.5).fill(.white.opacity(0.55)).frame(width: 14, height: 3).offset(x: 7, y: 6)
-        case .intro:
-            GC.intro.opacity(0.75)
+        case .intro, .video:
+            type?.color.opacity(0.75)
             Image(systemName: "play.fill").font(.system(size: 8)).foregroundColor(.white.opacity(0.7)).frame(width: 38, height: 22)
         case .audio:
             GC.audioTile

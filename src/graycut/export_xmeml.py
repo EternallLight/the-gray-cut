@@ -68,7 +68,7 @@ def sequence_size(assets: dict[str, Asset], media=(), stored=None) -> tuple[int,
     if stored:
         return tuple(stored)
     ranked = [*(a for a in assets.values() if not a.is_external),
-              *(entry.asset for entry in media if entry.role == 'screencast'), *assets.values()]
+              *(entry.asset for entry in media if entry.role in ('screencast', 'video')), *assets.values()]
     chosen = next((a for a in ranked if a.width > 0 and a.height > 0), None)
     return display_size(chosen) if chosen else (1920, 1080)
 

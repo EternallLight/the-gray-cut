@@ -158,7 +158,7 @@ struct ClipInspector: View {
             : Text("Portrait in the bottom-right corner")
         identity(name: model.overlayName(clip), symbol: clip.isGraphics ? "sparkles.rectangle.stack" : "display", tint: GC.screencast,
                  lane: Self.identityLane(trackClip, model: model, overlay: clip),
-                 kind: clip.isGraphics ? "Motion graphics" : "Screencast") {
+                 kind: clip.isGraphics ? "Motion graphics" : model.has("talking_head") ? "Screencast" : "Placed clip") {
             if let owner = clip.ownerSectionId {
                 Label("Plan Coverage · \(model.brollSections.first { $0.id == owner }?.title ?? "section")", systemImage: "square.stack")
             } else {
@@ -176,7 +176,7 @@ struct ClipInspector: View {
             row(clip.visible ? "eye" : "eye.slash", "Visible", subtitle: clip.visible ? nil : Text("Kept on the timeline · not in preview or export")) {
                 GCSwitch(isOn: Binding(get: { clip.visible }, set: { model.setOverlayProps(clip, ["visible": $0]) }), label: "Visible")
             }
-            if !clip.isGraphics {
+            if !clip.isGraphics && model.has("talking_head") {
                 row(headOn ? "person" : "person.fill.xmark", "Talking head", dimmed: !insetOn, subtitle: headNote) {
                     Kbd("T")
                     GCSwitch(isOn: Binding(get: { headOn }, set: { model.setOverlayProps(clip, ["talking_head": $0]) }), label: "Talking head")

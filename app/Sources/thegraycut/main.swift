@@ -95,6 +95,10 @@ if let i = arguments.firstIndex(of: "--clip-motion-selfcheck"), i+1 < arguments.
     Task { @MainActor in exit(await runClipMotionSelfCheck(evidence: arguments[i+1]) ? 0 : 1) }
     RunLoop.main.run()
 }
+if let index = arguments.firstIndex(of: "--blank-selfcheck"), index+1 < arguments.count {
+    Task { @MainActor in exit(await runBlankSelfCheck(evidence: arguments[index+1]) ? 0 : 1) }
+    RunLoop.main.run()
+}
 if let index = arguments.firstIndex(of: "--screen-text-selfcheck"), index+1 < arguments.count {
     Task { @MainActor in exit(await runScreenTextSelfCheck(scratch: arguments[index+1]) ? 0 : 1) }
     RunLoop.main.run()
@@ -582,6 +586,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
             if [#selector(openProjectPanel), #selector(openRecent(_:)), #selector(newProjectPanel)].contains(menuItem.action) {
                 return !model.inspectingNewProject
             }
+            if [#selector(importMotionGraphicsCommand), #selector(alignGraphicsCommand), #selector(renderAllGraphicsCommand),
+                #selector(renderGraphicsDraftsCommand)].contains(menuItem.action) { menuItem.isHidden = !model.has("motion_graphics") }
             if menuItem.action == #selector(newSequenceCommand) {
                 menuItem.toolTip = model.sequenceBlocker
                 return model.sequenceBlocker == nil && window?.attachedSheet == nil

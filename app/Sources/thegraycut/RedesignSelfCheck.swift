@@ -1177,10 +1177,12 @@ private func reviewResizeSelfCheck() -> Bool {
 
 @MainActor
 final class InspectorHost {
-    private let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 400, height: 2400),
-                                  styleMask: .borderless, backing: .buffered, defer: false)
+    private let window: NSWindow
+
+    init(window: NSWindow) { self.window = window }
 
     init(_ view: some View, size: NSSize? = nil, appearance: NSAppearance? = nil) {
+        window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 400, height: 2400), styleMask: .borderless, backing: .buffered, defer: false)
         if let size { window.setContentSize(size) }
         window.appearance = appearance
         window.contentView = NSHostingView(rootView: view)

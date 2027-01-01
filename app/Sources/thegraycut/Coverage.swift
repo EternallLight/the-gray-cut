@@ -271,7 +271,7 @@ extension AppModel {
     }
 
     func openCoverageSheet() {
-        guard phase == .review else { return }
+        guard phase == .review, has("talking_head") else { return }
         if !cutBuilt { brollSelection = Set(eligibleBrollSections.map(\.id)) }
         coverageNewFiles = nil
         coverageStale = nil

@@ -77,6 +77,7 @@ class Finishing:
     graphics_modes: dict[str, str] = field(default_factory=dict)
     intro_assets: frozenset[str] = frozenset()
     caption_srt: str | None = None
+    talking_head: bool = True
 
 
 def load_kit(path) -> tuple[Kit, dict[str, str]]:
@@ -183,8 +184,8 @@ def manifest(finishing, sequence, roles, xml, size, cut, sections, intro, insets
                        for kind in ('video', 'audio') for number, lane in enumerate(sequence.findall(f'./media/{kind}/track'), 1)],
             'look': _look(finishing.look),
             'inset': None if insets is None else _inset(size, insets),
-            'presets': {**PRESETS, **(finishing.kit.presets if finishing.kit else {})},
-            'notes': list(NOTES),
+            'presets': {**(PRESETS if finishing.talking_head else {}), **(finishing.kit.presets if finishing.kit else {})},
+            'notes': list(NOTES) if finishing.talking_head else [],
             'sections': sections,
             'hook': sections[0] if sections else None,
             'intro': _span(*intro) if intro else None,

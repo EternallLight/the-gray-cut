@@ -42,7 +42,7 @@ done
 
 echo "== native app self-checks =="
 mkdir -p /private/tmp/claude-501
-wanted() { case ${APP-1}$1 in 1*|--broll-selfcheck|--chat-selfcheck|--screen-text-selfcheck|--sequence-selfcheck|--setup-checklist-selfcheck) ;; *) return 1 ;; esac; }
+wanted() { case ${APP-1}$1 in 1*|--blank-selfcheck|--broll-selfcheck|--chat-selfcheck|--screen-text-selfcheck|--sequence-selfcheck|--setup-checklist-selfcheck) ;; *) return 1 ;; esac; }
 selfcheck() { ! wanted "$1" || lockf -k -t 1800 /private/tmp/claude-501/thegraycut-selfcheck.lock ./app/.build/debug/thegraycut "$@"; }
 selfcheck --run-ownership-selfcheck
 selfcheck --edit-pipeline-selfcheck
@@ -75,6 +75,7 @@ selfcheck --redesign-selfcheck
 selfcheck --broll-selfcheck
 selfcheck --inset-selfcheck
 selfcheck --screen-text-selfcheck "$RUN_FAILURE_SCRATCH/screen-text"
+selfcheck --blank-selfcheck "$RUN_FAILURE_SCRATCH"
 selfcheck --setup-checklist-selfcheck "$RUN_FAILURE_SCRATCH/setup-checklist"
 
 # Score the auto-cut against the user's real Premiere edit. INFORMATIONAL ONLY:

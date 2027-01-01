@@ -7,13 +7,16 @@ struct NewProjectView: View {
     @State private var targeted: String?
     @State private var hovered: URL?
     @State private var compact = false
+    @State private var templates: [ProjectTemplate] = []
     @State private var optionalHeight: CGFloat = 0
     @FocusState private var nameFocused: Bool
     init(dropTarget: String? = nil) {
         _targeted = State(initialValue: dropTarget)
     }
     private var media: NewProjectMedia { model.newProjectMedia }
-    private var ready: Bool { !media.allURLs.isEmpty && !model.inspectingNewProject && !model.importingDictionary && !model.aiContextImporting && !needsModel }
+    private var head: Bool { model.has("talking_head") }
+    private var busy: Bool { model.inspectingNewProject || model.aiContextImporting || model.importingDictionary }
+    private var ready: Bool { !busy && (!head || !media.allURLs.isEmpty && !needsModel) }
     private var needsModel: Bool { model.runGate == .needsModel }
     private var total: Double { media.allURLs.compactMap { model.newProjectInfo[$0]?.duration }.reduce(0, +) }
     private var scriptHeight: CGFloat { media.script == nil ? 117 : (media.pendingScripts.isEmpty ? 111 : 162) }
@@ -22,21 +25,58 @@ struct NewProjectView: View {
     var body: some View {
         VStack(spacing: 0) {
             GCToolbar(title: "New project", subtitle: "The Gray Cut") {
-                Circle().fill(needsModel ? GC.warn : GC.coverage).frame(width: 7, height: 7)
-                Text(model.aiContextImporting ? "Importing references…" : model.importingDictionary ? "Importing dictionary…" : model.inspectingNewProject ? "Inspecting files…" : (media.allURLs.isEmpty ? "Drop everything at once — it gets sorted" : needsModel ? "Choose an AI model to run" : "Ready · \(media.allURLs.count) files"))
-                    .font(.system(size: 12)).foregroundColor(GC.muted).lineLimit(1)
-                HStack(spacing: 6) {
-                    Text("Name").font(.system(size: 12)).foregroundColor(GC.muted)
-                    TextField("Untitled", text: $model.projectName).textFieldStyle(.plain).font(.system(size: 13))
-                        .focused($nameFocused)
-                }.padding(.horizontal, 9).frame(width: compact ? 170 : 220, height: 26).background(GC.fieldInset).cornerRadius(6)
-                    .contentShape(Rectangle()).onTapGesture { nameFocused = true }
+                if head {
+                    Circle().fill(needsModel ? GC.warn : GC.coverage).frame(width: 7, height: 7)
+                    Text(model.aiContextImporting ? "Importing references…" : model.importingDictionary ? "Importing dictionary…" : model.inspectingNewProject ? "Inspecting files…" : (media.allURLs.isEmpty ? "Drop everything at once — it gets sorted" : needsModel ? "Choose an AI model to run" : "Ready · \(media.allURLs.count) files"))
+                        .font(.system(size: 12)).foregroundColor(GC.muted).lineLimit(1)
+                    nameField
+                }
                 SettingsButton()
-                GCIconButton(symbol: "questionmark.circle", help: "Setup help: dictionary, references, and transcription") { model.openHelp(.setup) }
-                Button("Create project  ⌘↩", action: create).buttonStyle(GCButtonStyle(variant: ready ? .primary : .regular)).disabled(!ready).keyboardShortcut(.return, modifiers: .command)
+                if head {
+                    GCIconButton(symbol: "questionmark.circle", help: "Setup help: dictionary, references, and transcription") { model.openHelp(.setup) }
+                    createButton
+                }
             }
-            if let duplicate = media.duplicate { duplicateBanner(duplicate) }
+            if let tutorial = templates.first { templateSwitch(tutorial) }
+            if head, let duplicate = media.duplicate { duplicateBanner(duplicate) }
             ErrorNotice().padding(.horizontal, 18).padding(.top, 14)
+            if head { bins } else {
+                HStack(spacing: 12) { nameField; createButton }.frame(maxWidth: .infinity, maxHeight: .infinity)
+            }
+        }
+        .background(GC.mainBg).foregroundColor(GC.text)
+        .buttonStyle(GCButtonStyle(variant: .sm))
+        .onDrop(of: head ? [.fileURL] : [], isTargeted: nil) { providers in stage(providers, destination: nil); return true }
+        .background { if head { shortcuts } }
+        .onAppear { templates = ProjectTemplate.all() }
+    }
+
+    private func templateSwitch(_ tutorial: ProjectTemplate) -> some View {
+        let picked = model.template ?? tutorial
+        return VStack(spacing: 6) {
+            GCSegmented(options: templates.map { ($0.url, $0.title) }, selection: Binding(
+                get: { picked.url },
+                set: { url in model.template = url == tutorial.url ? nil : templates.first { $0.url == url } }))
+                .disabled(busy)
+            Text(picked.description ?? "").font(.system(size: 12)).foregroundColor(GC.muted)
+        }.padding(.top, 14)
+    }
+
+    private var nameField: some View {
+        HStack(spacing: 6) {
+            Text("Name").font(.system(size: 12)).foregroundColor(GC.muted)
+            TextField("Untitled", text: $model.projectName).textFieldStyle(.plain).font(.system(size: 13))
+                .focused($nameFocused)
+        }.padding(.horizontal, 9).frame(width: compact ? 170 : 220, height: 26).background(GC.fieldInset).cornerRadius(6)
+            .contentShape(Rectangle()).onTapGesture { nameFocused = true }
+    }
+
+    private var createButton: some View {
+        Button("Create project  ⌘↩", action: create).buttonStyle(GCButtonStyle(variant: ready ? .primary : .regular)).disabled(!ready).keyboardShortcut(.return, modifiers: .command)
+    }
+
+    private var bins: some View {
+        VStack(spacing: 0) {
             videoFolderRow
             GeometryReader { geometry in
                 ScrollView {
@@ -75,15 +115,10 @@ struct NewProjectView: View {
             }
             statusBar
         }
-        .background(GC.mainBg).foregroundColor(GC.text)
-        .buttonStyle(GCButtonStyle(variant: .sm))
-        .onDrop(of: [.fileURL], isTargeted: nil) { providers in stage(providers, destination: nil); return true }
-        .background(shortcuts)
     }
 
     private var videoFolderRow: some View {
-        let busy = model.inspectingNewProject || model.aiContextImporting || model.importingDictionary
-        return HStack(spacing: 8) {
+        HStack(spacing: 8) {
             Image(systemName: "folder").foregroundColor(GC.muted)
             Text("Video folder").font(.system(size: 13, weight: .semibold)).fixedSize()
             Text("Optional").font(.system(size: 11)).foregroundColor(GC.muted).padding(.horizontal, 6).background(GC.track).cornerRadius(4).fixedSize()

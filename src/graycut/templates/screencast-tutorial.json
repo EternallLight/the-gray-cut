@@ -1,0 +1,14 @@
+{
+  "version": 1,
+  "name": "Screencast tutorial",
+  "description": "A talking head read from a script, with screencasts and motion graphics.",
+  "files": ["talking_head", "script", "screencast", "motion_graphics", "intro", "audio"],
+  "tracks": [
+    {"id": "v1", "kind": "video", "name": "Talking head"},
+    {"id": "v2", "kind": "video", "name": "Screencasts"},
+    {"id": "v3", "kind": "video", "name": "Graphics"},
+    {"id": "a1", "kind": "audio", "name": "Narration"},
+    {"id": "a2", "kind": "audio", "name": "Graphics sound", "gain_db": -10},
+    {"id": "a3", "kind": "audio", "name": "Source audio"}
+  ]
+}

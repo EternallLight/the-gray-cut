@@ -34,6 +34,31 @@ struct ProjectMeta: Codable {
     var openSequences: OpenSequences? = nil
 }
 
+struct ProjectTemplate: Decodable {
+    enum CodingKeys: CodingKey { case name, description, files }
+    var name: String?, description: String?
+    var files: Set<String> = []
+    var url: URL?
+
+    static let folders = [Bundle.main.resourceURL?.appendingPathComponent("templates"), URL(fileURLWithPath: "src/graycut/templates")].compactMap { $0 }
+
+    private var isTutorial: Bool { url?.lastPathComponent == "screencast-tutorial.json" }
+    var title: String { name ?? url?.deletingPathExtension().lastPathComponent ?? "" }
+
+    static func read(_ url: URL) -> ProjectTemplate? {
+        var template = try? JSONDecoder().decode(ProjectTemplate.self, from: Data(contentsOf: url))
+        template?.url = url
+        return template
+    }
+
+    static func all(in folders: [URL] = folders) -> [ProjectTemplate] {
+        let found = folders.lazy.compactMap { try? FileManager.default.contentsOfDirectory(at: $0, includingPropertiesForKeys: nil) }.first ?? []
+        let templates = found.filter { $0.pathExtension == "json" }.compactMap(read)
+            .sorted { ($0.isTutorial ? 0 : 1, $0.title) < ($1.isTutorial ? 0 : 1, $1.title) }
+        return templates.first?.isTutorial == true ? templates : []
+    }
+}
+
 struct ProjectBundle {
     static let ext = "thegraycut"
 
@@ -44,6 +69,10 @@ struct ProjectBundle {
     var metaPath: URL { dir.appendingPathComponent("project.json") }
     var settingsPath: URL { dir.appendingPathComponent("settings.json") }   // engine tuning overrides
     var exportsDir: URL { dir.appendingPathComponent("exports") }
+    var templatePath: URL { dir.appendingPathComponent("template.json") }
+    var template: ProjectTemplate? {
+        FileManager.default.fileExists(atPath: templatePath.path) ? ProjectTemplate.read(templatePath) ?? ProjectTemplate() : nil
+    }
 
     static func create(at dir: URL, scriptSource: URL?, inputs: [URL],
                        vocabulary: String = "") throws -> (ProjectBundle, ProjectMeta) {

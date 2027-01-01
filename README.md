@@ -28,6 +28,7 @@ and I edit my own videos with it. It fits my workflow first, so expect rough edg
 - **Edits with AI.** Ask for a change in plain words. Every AI edit can be undone.
 - **Places screencasts with AI.** It matches your screen recordings to what you say.
 - **Gives you a timeline.** Trim, split, move and undo in the app.
+- **Starts with an empty timeline too.** Pick **Blank** in the New Project window.
 - **Exports** Premiere XML, DaVinci Resolve XML, MP4, OpenTimelineIO, subtitles and text.
 
 The review queue lists what the app is not sure about, with the reason, so you can check it:
