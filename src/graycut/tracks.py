@@ -413,7 +413,7 @@ def clipboard_snapshot(layout, identities, assets):
                 fingerprints={c['asset_id']: assets[c['asset_id']].sha256 for c in clips})
 
 
-def validate_clipboard(snapshot, layout, assets, timebase=30, media=()):
+def validate_clipboard(snapshot, layout, assets, timebase=30, media=(), frame_size=None):
     from .broll_timeline import _validate_effects
     if (not isinstance(snapshot, dict) or type(snapshot.get('version')) is not int or snapshot['version'] != 1
             or not isinstance(snapshot.get('clips'), list) or not snapshot['clips']
@@ -425,7 +425,7 @@ def validate_clipboard(snapshot, layout, assets, timebase=30, media=()):
             or any(lanes.get(identity) != kind for identity, kind in snapshot['tracks'].items())
             or snapshot['fingerprints'] != {c['asset_id']: assets[c['asset_id']].sha256 for c in clips}):
         raise ValueError('Clipboard sources or tracks changed')
-    validate_layout(dict(version=1, tracks=layout['tracks'], clips=clips), assets, timebase, media)
+    validate_layout(dict(version=1, tracks=layout['tracks'], clips=clips), assets, timebase, media, frame_size)
     for clip in clips:
         if (clip['origin_kind'] not in {'segment', 'overlay', 'placed'} or not isinstance(clip['origin_id'], str)
                 or not isinstance(clip.get('policy'), str) or type(clip.get('talking_head')) is not bool
@@ -693,7 +693,8 @@ def keep_clips_before_read_end(result, first, end, old_end, assets):
     result['clips'] = others + moved
 
 
-def replace_footprint(layout, old, parts, first, last, point, identity, assets, timebase, media, *, keep_covered=False):
+def replace_footprint(layout, old, parts, first, last, point, identity, assets, timebase, media, *, keep_covered=False,
+                      frame_size=None):
     result = copy_layout(layout)
     removed = {c['id'] for c in old}
     result['clips'] = [c for c in result['clips'] if c['id'] not in removed]
@@ -717,7 +718,7 @@ def replace_footprint(layout, old, parts, first, last, point, identity, assets, 
         close_time(result, start, start-delta, identity, timebase)
     result['clips'].extend(parts)
     refuse_locked_changes(layout, result)
-    validate_layout(result, assets, timebase, media)
+    validate_layout(result, assets, timebase, media, frame_size)
     return result
 
 
@@ -754,7 +755,7 @@ BATCH_ACTIONS = {'place', 'move_clips', 'delete_clips', 'split_clips', 'trim', '
                  'add_track', 'remove_track', 'track_settings', 'move_track', 'close_gap'}
 
 
-def apply_layout(layout, op, assets, timebase=30, media=(), *, strict=False):
+def apply_layout(layout, op, assets, timebase=30, media=(), *, strict=False, frame_size=None):
     result = copy_layout(layout)
     action = op.get('action')
     tracks, clips = result['tracks'], result['clips']
@@ -766,7 +767,8 @@ def apply_layout(layout, op, assets, timebase=30, media=(), *, strict=False):
             raise ValueError(f'A batch holds 1 to {BATCH_STEPS} clip edits')
         for index, step in enumerate(steps):
             try:
-                result = apply_layout(result, {**step, 'id': f"{op['id']}.{index}"}, assets, timebase, media, strict=strict)
+                result = apply_layout(result, {**step, 'id': f"{op['id']}.{index}"}, assets, timebase, media, strict=strict,
+                                      frame_size=frame_size)
             except (ValueError, TypeError, KeyError, OverflowError) as exc:
                 raise ValueError(f'Step {index+1}: {exc}') from exc
     elif action == 'add_track':
@@ -831,7 +833,7 @@ def apply_layout(layout, op, assets, timebase=30, media=(), *, strict=False):
                         clip['origin_kind'] = 'placed'
             tracks.remove(item)
     elif action == 'paste_clips':
-        group = clone_group(validate_clipboard(op.get('snapshot'), result, assets, timebase, media), op['id'])
+        group = clone_group(validate_clipboard(op.get('snapshot'), result, assets, timebase, media, frame_size), op['id'])
         start = op.get('start_frame')
         if type(start) is not int or not 0 <= start <= 2**53-1:
             raise ValueError('Choose a nonnegative whole-frame paste position')
@@ -1223,7 +1225,7 @@ def apply_layout(layout, op, assets, timebase=30, media=(), *, strict=False):
                 and component == {**old, 'start_frame': component['start_frame'], 'manual': True}):
             continue
         component['hand_edited'] = True
-    validate_layout(result, assets, timebase, media)
+    validate_layout(result, assets, timebase, media, frame_size)
     return result
 
 

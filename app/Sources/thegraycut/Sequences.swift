@@ -376,9 +376,10 @@ struct NewSequenceSheet: View {
     @EnvironmentObject private var model: AppModel
     @Environment(\.dismiss) private var dismiss
     @State var name: String
-    @State var width = SequencePreset.all[0].width
-    @State var height = SequencePreset.all[0].height
+    @State private var width = SequencePreset.all[0].width
+    @State private var height = SequencePreset.all[0].height
     @State private var creating = false
+    @State private var refused = false
 
     private var preset: Binding<String?> {
         Binding(get: { SequencePreset.all.first { $0.width == width && $0.height == height }?.id },
@@ -401,18 +402,19 @@ struct NewSequenceSheet: View {
                 Text("×").foregroundColor(GC.muted)
                 TextField("Height", text: $height).textFieldStyle(GCFieldStyle())
             }
-            Text("Wide sequences are 16:9, from 640 × 360 to 3840 × 2160. Tall sequences are always 1080 × 1920.")
+            Text("Wide sequences are 16:9 with even sides, from 640 × 360 to 3840 × 2160. Tall sequences are always 1080 × 1920.")
                 .font(.caption).foregroundColor(GC.muted).fixedSize(horizontal: false, vertical: true)
-            ErrorNotice(inSheet: true)
+            if refused { ErrorNotice(inSheet: true) }
             HStack {
-                Button("Cancel") { model.errorMessage = nil; dismiss() }.keyboardShortcut(.cancelAction)
+                Button("Cancel") { clearRefusal(); dismiss() }.keyboardShortcut(.cancelAction).disabled(creating)
                 Spacer()
                 Button("Create") {
                     creating = true
-                    model.errorMessage = nil
+                    clearRefusal()
                     Task {
-                        if await model.createSequence(name, ["width": Int(width) ?? 0, "height": Int(height) ?? 0]) != nil { dismiss() }
+                        refused = await model.createSequence(name, ["width": number(width), "height": number(height)]) == nil
                         creating = false
+                        if !refused { dismiss() }
                     }
                 }
                 .buttonStyle(GCButtonStyle(variant: .primary)).keyboardShortcut(.defaultAction)
@@ -421,7 +423,13 @@ struct NewSequenceSheet: View {
         }
         .padding(28).frame(width: 460).foregroundColor(GC.text).background(GC.surface)
         .buttonStyle(GCButtonStyle())
-        .onAppear { model.errorMessage = nil }
+    }
+
+    private func number(_ text: String) -> Int { Int(text.trimmingCharacters(in: .whitespacesAndNewlines)) ?? 0 }
+
+    private func clearRefusal() {
+        if refused { model.errorMessage = nil }
+        refused = false
     }
 }
 

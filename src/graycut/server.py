@@ -2851,7 +2851,8 @@ class Server:
         sections = self._effective_sections(data)
         op = dict(kind='screencast_update', run_id='preview', moves=moves, removals=removals,
                   report=report, effects=[], results=[], failed=[], elapsed_s=0)
-        layout, overlays = apply_update(last.layout, last.overlays, op, last.assets, TIMEBASE, last.media.values())
+        layout, overlays = apply_update(last.layout, last.overlays, op, last.assets, TIMEBASE, last.media.values(),
+                                        self._stored_size())
         targets, _, _ = self._emphasis_targets(sections, self._broll_slots(sections, data), layout, overlays,
                                              'section_ids', [s.id for s in sections])
         return dict(refusal=basis['refusal'], snapshot=basis['snapshot'], stale=len(stale),
@@ -2909,7 +2910,8 @@ class Server:
         update = dict(moves=moves, removals=removals, report=report)
         run_id = uuid.uuid4().hex
         op = dict(kind='screencast_update', run_id=run_id, **update, effects=[], results=[], failed=[], elapsed_s=0)
-        layout, overlays = apply_update(last.layout, last.overlays, op, last.assets, TIMEBASE, last.media.values())
+        layout, overlays = apply_update(last.layout, last.overlays, op, last.assets, TIMEBASE, last.media.values(),
+                                        self._stored_size())
         slots = self._broll_slots(effective, data)
         targets, neighbours, skipped = self._emphasis_targets(effective, slots, layout, overlays, field, selected)
         if targets:
@@ -3060,7 +3062,8 @@ class Server:
             estimates = {i: basis['estimates'][i] for i in maps}
         update = dict(moves=moves, removals=removals, report=report)
         op = dict(kind='screencast_update', run_id=keep_id, **update, effects=[], results=[], failed=[], elapsed_s=0)
-        layout, overlays = apply_update(last.layout, last.overlays, op, last.assets, TIMEBASE, last.media.values())
+        layout, overlays = apply_update(last.layout, last.overlays, op, last.assets, TIMEBASE, last.media.values(),
+                                        self._stored_size())
         views = screencast_clips(layout, overlays, last.media.values())
         weak = unedited & unedited_weak(session.project, session.history, views, moves, layout, self._sequence())
         script = md.encode('utf-8')
@@ -3163,7 +3166,7 @@ class Server:
         op.update(update, results=[dict(section_id=s.id, clip_ids=['overlay:'+c.clip_id for c in clips
             if c.owner_section_id == s.id], effect_count=0) for s in chosen], elapsed_s=picked['elapsed_s'])
         preview, _, preview_overlays = replay_update(last.layout, last.segments, last.overlays, op,
-                                                     last.assets, TIMEBASE, last.media.values())
+                                                     last.assets, TIMEBASE, last.media.values(), self._stored_size())
         result, warning = None, None
         if self._has_takes() and clips:
             targets = {s.id: [replace(c, clip_id='overlay:'+c.clip_id, owner_section_id=None, run_id=None)
@@ -3200,7 +3203,8 @@ class Server:
                 atomic_write(result_path(session.project, op['run_id']), op)
                 def commit():
                     run._guard()
-                    replay_update(last.layout, last.segments, last.overlays, op, last.assets, TIMEBASE, last.media.values())
+                    replay_update(last.layout, last.segments, last.overlays, op, last.assets, TIMEBASE, last.media.values(),
+                                  self._stored_size())
                     save_history(session.project, session.history.append(op), revision, self._sequence())
                 self._cancel.commit(commit)
                 result = dict(run_id=op['run_id'], results=op['results'], failed=[], report=report)
@@ -3404,7 +3408,7 @@ class Server:
         layout, overlays = last.layout, last.overlays
         if update:
             op = dict(kind='screencast_update', run_id='preview', **update, effects=[], results=[], failed=[], elapsed_s=0)
-            layout, overlays = apply_update(layout, overlays, op, last.assets, TIMEBASE, last.media.values())
+            layout, overlays = apply_update(layout, overlays, op, last.assets, TIMEBASE, last.media.values(), self._stored_size())
             if layout is not None:
                 from .tracks import project_layout
                 _, overlays = project_layout(layout, deepcopy(last.segments), overlays)
@@ -3715,7 +3719,8 @@ class Server:
                     raise ValueError('Copy clips from this project and source generation before pasting')
                 if type(snapshot.get('revision')) is not int or snapshot['revision'] < 0 or 'source_generation' not in snapshot:
                     raise ValueError('Invalid clipboard project metadata')
-                clips = validate_clipboard(snapshot, self._track_layout(last), last.assets, media=last.media.values())
+                clips = validate_clipboard(snapshot, self._track_layout(last), last.assets, media=last.media.values(),
+                                           frame_size=self._stored_size())
                 if any(c['kind'] == 'audio' and semantic_origin(c)['kind'] == 'segment'
                        and c['asset_id'] not in last.st.corrected for c in clips):
                     raise ValueError('Clipboard speech source has no transcript')

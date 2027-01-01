@@ -582,7 +582,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
         }
     }
 
-    @objc func newSequenceCommand() { MainActor.assumeIsolated { model.showNewSequence = true } }
+    @objc func newSequenceCommand() { MainActor.assumeIsolated { showMain(); model.showNewSequence = true } }
 
     @objc func addMediaCommand() { MainActor.assumeIsolated { model.chooseProjectMedia() } }
 

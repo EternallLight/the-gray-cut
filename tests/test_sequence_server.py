@@ -15,7 +15,7 @@ import test_chat
 from test_waveform_async import Wire
 
 from graycut import chat, graphics_jobs, server as server_module
-from graycut.broll_run import load_settings
+from graycut.broll_run import load_settings, result_path
 from graycut.broll_timeline import OverlayClip
 from graycut.edits import EditHistory, HistoryError, load_history, replay_edits, save_history, sequence_start_op
 from graycut.models import EditSegment
@@ -442,6 +442,40 @@ class SequenceServerTests(Fixture):
                 self.server.m_sequences_create({'name': 'Odd', 'width': width, 'height': height})
             self.assertEqual((refused.exception.code, refused.exception.message), (INVALID_PARAMS, SIZE_RULE))
         self.assertEqual([item['id'] for item in load_sequences(self.project)], [MAIN])
+
+    def test_scale_limits_follow_the_picked_size_and_not_the_footage(self):
+        self.dims = (3840, 2160)
+        screen = self.root / 'screen.mp4'
+        screen.write_bytes(b'screen')
+        self.ready(media=[{'path': str(screen), 'role': 'screencast'}])
+        self.fresh(self.short(size=(1920, 1080)))
+
+        def edit(**op):
+            self.server.m_edits_apply({'kind': 'timeline_edit', **op})
+            return self.server._last
+
+        last = edit(action='place', asset_id='screen', track_id='v2', start_frame=0)
+        clip = next(c['id'] for c in last.layout['clips'] if c['asset_id'] == 'screen' and c['kind'] == 'video')
+        motion = {'offset_x': 0, 'offset_y': 0, 'scale': .2}
+        edit(action='clip_motion', clip_id=clip, motion=motion)
+        edit(action='batch', steps=[{'action': 'clip_motion', 'clip_id': clip, 'motion': {**motion, 'scale': .25}}])
+        snapshot = self.server.m_clipboard_copy({'clip_ids': [clip], 'expected_revision': self.server._session.history.revision})
+        last = edit(action='paste_clips', snapshot=snapshot, start_frame=900)
+        self.assertEqual([c['motion']['scale'] for c in last.layout['clips'] if c['asset_id'] == 'screen' and c['kind'] == 'video'],
+                         [.25, .25])
+        edit(kind='group', footprint=True, ops=[{'kind': 'adjust', 'seg_id': '0', 'edge': 'out', 'delta_ms': -200}])
+        update = {'kind': 'screencast_update', 'run_id': 'run', 'moves': [], 'removals': [], 'effects': [], 'results': [],
+                  'failed': [], 'report': {'moved': [], 'removed': [], 'out_of_footage': [], 'left': []}, 'elapsed_s': 0}
+        chat._Draft(self.server, self.server._last, self.server._session).apply(action='clip_motion', clip_id=clip, motion=motion)
+        history, sequence = self.server._session.history, self.server._sequence()
+        artifact = result_path(self.project, 'run', sequence)
+        artifact.parent.mkdir(parents=True)
+        artifact.write_text(json.dumps(update))
+        save_history(self.project, history.append(update), history.revision, sequence)
+        self.fresh(sequence)
+        self.assertEqual({entry['status'] for entry in self.server._last.edit_log}, {'applied'})
+        with self.assertRaisesRegex(RpcError, 'within 1,000%'):
+            edit(action='clip_motion', clip_id=clip, motion={**motion, 'scale': .3})
 
     def test_duplicate_replays_to_the_same_timeline_without_graphics(self):
         graphic, screen = self.root / 'graphic.mov', self.root / 'screen.mp4'

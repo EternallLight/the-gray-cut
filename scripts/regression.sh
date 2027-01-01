@@ -42,7 +42,7 @@ done
 
 echo "== native app self-checks =="
 mkdir -p /private/tmp/claude-501
-wanted() { case ${APP-1}$1 in 1*|--broll-selfcheck|--chat-selfcheck|--screen-text-selfcheck) ;; *) return 1 ;; esac; }
+wanted() { case ${APP-1}$1 in 1*|--broll-selfcheck|--chat-selfcheck|--screen-text-selfcheck|--sequence-selfcheck) ;; *) return 1 ;; esac; }
 selfcheck() { ! wanted "$1" || lockf -k -t 1800 /private/tmp/claude-501/thegraycut-selfcheck.lock ./app/.build/debug/thegraycut "$@"; }
 selfcheck --run-ownership-selfcheck
 selfcheck --edit-pipeline-selfcheck

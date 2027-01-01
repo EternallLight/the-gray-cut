@@ -433,7 +433,8 @@ func runSequenceSelfCheck() async -> Bool {
         window.contentView = NSHostingView(rootView: RootView().environmentObject(model))
         window.makeKeyAndOrderFront(nil)
         defer { window.orderOut(nil) }
-        delegate.window = window
+        (delegate.window, delegate.welcome) = (window, NSWindow())
+        model.errorMessage = "Older message."
         NSApp.accessibilitySetValue(true, forAttribute: NSAccessibility.Attribute(rawValue: "AXEnhancedUserInterface"))
         NSApp.sendAction(item.action!, to: item.target, from: item)
         try await waitForSequence("the New Sequence window") { window.attachedSheet != nil }
@@ -471,17 +472,17 @@ func runSequenceSelfCheck() async -> Bool {
             popup()?.menu?.performActionForItem(at: popup()!.indexOfItem(withTitle: preset.id))
             try await waitForSequence("\(preset.id) fills the size") { values() == ["Sequence 4", preset.width, preset.height] }
         }
-        check("each preset fills in its width and height", true, "")
+        check("each preset fills in its width and height, and an older message stays", model.errorMessage == "Older message.", model.errorMessage ?? "none")
         type("2560", into: 1)
         try await waitForSequence("a typed size shows as Custom") { popup()?.titleOfSelectedItem == "Custom" }
         rpc.refusals["sequences.create"] = RpcError(code: -32602, message: "Choose another size.")
         let pressed = press("Create")
-        try await waitForSequence("the refusal") { model.errorMessage != nil }
+        try await waitForSequence("the refusal") { model.errorMessage != "Older message." }
         check("a refused size stays in the window with the engine's reason",
               pressed && window.attachedSheet === sheet && model.errorMessage == "Could not create the sequence: Choose another size." && values()[1] == "2560",
               "pressed \(pressed) error \(model.errorMessage ?? "none") \(values())")
         rpc.refusals = [:]
-        type("1440", into: 2)
+        type(" 1440 ", into: 2)
         type("  Big one  ", into: 0)
         _ = press("Create")
         try await waitForSequence("the window to close") { !model.showNewSequence && window.attachedSheet == nil }
