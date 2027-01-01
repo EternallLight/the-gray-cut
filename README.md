@@ -71,8 +71,13 @@ The ElevenLabs key is stored in the macOS Keychain.
 
 ## What is not included
 
-**Align and Render Graphics** needs a Remotion project laid out like mine, and that
-project is not in this repo. The rest of the app works without it.
+My own motion graphics are not in this repo. You get a small starter instead: press
+**Set Up Motion Graphics** in the media bin. It has four simple scenes that you can change.
+See [motion graphics](docs/motion-graphics.md).
+
+The starter uses [Remotion](https://www.remotion.dev). Remotion is free for individuals,
+non-profits and companies of up to three people. Bigger companies need a
+[paid license](https://www.remotion.dev/docs/license). The rest of the app works without it.
 
 ## Tests
 

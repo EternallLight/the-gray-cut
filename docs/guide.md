@@ -207,8 +207,10 @@ those picks without asking the AI again. It opens an AI session only for a
 section's weak, unmatched or overlay-graphics parts, or for a whole section when
 its part of the cut or the set of screencasts changed since the plan.
 
-Build the graphics from the brief, then bring them in with **Import Motion
-Graphics…**, which works once the cut exists.
+To build the graphics, press **Set Up Motion Graphics** in the media bin once. Then
+**Generate Motion Graphics** builds the scenes of the brief and places them. See
+[motion graphics](motion-graphics.md). Graphics made elsewhere come in with **Import
+Motion Graphics…**, which works once the cut exists.
 
 ## Script-free takes
 
