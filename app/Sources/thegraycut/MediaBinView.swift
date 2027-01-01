@@ -129,7 +129,7 @@ struct MediaBinView: View {
             let items = media(role)
             groups.append(BinGroup(key: role, title: title, swatch: ClipType(mediaRole: role).color, count: items.count, items: items))
         }
-        return groups.filter { $0.key == "sequences" || model.has($0.key == "video_folder" ? "script" : $0.key) }
+        return groups.filter { $0.key == "sequences" || model.has($0.key == "video_folder" ? "script" : $0.key) || !$0.items.isEmpty }
     }
 
     @ViewBuilder private func section(_ group: BinGroup) -> some View {
