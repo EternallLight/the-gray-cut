@@ -7,7 +7,8 @@ How each part of the app works. For a short overview, see the [README](../README
 The switch at the top of the New Project window picks what the project starts with.
 **Screencast tutorial** takes a script, a talking head and screencasts. **Blank** is an
 empty timeline for any videos and music: name it, create it, then add files in the
-media list. To make your own, see [How to add a template](templates.md).
+media list. Blank has no script, so the script tools and motion graphics are not there.
+To make your own, see [How to add a template](templates.md).
 
 ## Screencast b-roll
 
