@@ -96,6 +96,17 @@ class SetupTests(unittest.TestCase):
         self.assertIn('already exists next to this project', done['message'])
         self.assertEqual([path.name for path in self.target.iterdir()], ['note.txt'])
 
+    def test_a_setup_deletes_only_its_own_copy(self):
+        other = self.root / f'.{self.target.name}.setup'
+        other.mkdir()
+        (other / 'note.txt').write_text('mine')
+        self.assertTrue(self.set_up()['ok'])
+        with patch.dict(os.environ, {'FAKE_FAIL': 'ci'}):
+            shutil.rmtree(self.target)
+            self.assertFalse(self.set_up()['ok'])
+        self.assertEqual((other / 'note.txt').read_text(), 'mine')
+        self.assertEqual(self.left(), [other.name])
+
     def test_a_working_link_or_a_missing_folder_is_refused(self):
         self.set_up()
         linked = str(self.target / 'videos/my-video-1')

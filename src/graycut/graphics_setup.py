@@ -75,11 +75,10 @@ def create(project: Path, linked: str | None, run: Run, say) -> Path:
     adopt_login_shell_path.cache_clear()
     node, npm, path = node_tools()
     check_node(node, source / "motion-graphics/package.json")
-    staging = root.with_name(f".{root.name}.setup")
-    shutil.rmtree(staging, ignore_errors=True)
+    staging = Path(tempfile.mkdtemp(prefix=f".{root.name}.setup-", dir=root.parent))
     try:
         say("Copying the starter…")
-        shutil.copytree(source, staging, ignore=LEFT_OUT)
+        shutil.copytree(source, staging, ignore=LEFT_OUT, dirs_exist_ok=True)
         timing = staging / TIMING_FILE
         timing.write_text(SLUG.sub(f'VIDEO_SLUG = "{slug}"', timing.read_text(encoding="utf-8"), count=1), encoding="utf-8")
         video = staging / "videos" / slug
