@@ -3802,6 +3802,8 @@ class Server:
         st = trial.log[-1]
         if st["status"] in ("rejected", "orphaned"):
             raise RpcError(INVALID_EDIT, st["note"] or f"{op['kind']} could not be applied")
+        if op['kind'] == 'put_back':
+            op['speed'] = next(s.timeline_speed for s in trial.segments if s.seg_id == f"back:{op['id']}")
         if op.get('kind') in OVERLAY_KINDS:
             duration = sum(snap(seg.source_in_s, seg.source_out_s, TIMEBASE)[1]
                            - snap(seg.source_in_s, seg.source_out_s, TIMEBASE)[0] for seg in last.segments)

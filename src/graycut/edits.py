@@ -573,7 +573,7 @@ def _put_back(op, segs, layout, overlays, ctx, media):
     index = _index(segs, near['origin_id'])
     line = EditSegment(asset.id, segs[index].span_id, start, end, 0, 0, 1.0, ['put back from Review'],
                        alternates=segs[index].alternates, seg_id=f"back:{op['id']}",
-                       timeline_speed=near['speed'])
+                       timeline_speed=op.get('speed', near['speed']))
     segs = [*segs[:index + out], line, *segs[index + out:]]
     parts = [c for c in default_layout(segs, overlays, ctx.assets, ctx.timebase)['clips'] if c['origin_id'] == line.seg_id]
     for part, twin in zip(parts, (near, clips.get('audio:' + near['id']))):
@@ -1106,10 +1106,10 @@ def _validate_history(data):
                 raise HistoryError(f'Invalid grouped edit: {exc}') from exc
         if op['kind'] == 'put_back':
             from .tracks import finite
-            lo, hi = op.get('source_in_s'), op.get('source_out_s')
+            lo, hi, speed = (op.get(key) for key in ('source_in_s', 'source_out_s', 'speed'))
             if (not all(isinstance(op.get(key), str) for key in ('asset_id', 'source_sha256'))
-                    or not finite(lo) or not finite(hi) or not 0 <= lo < hi):
-                raise HistoryError('Invalid put back edit: it needs a take and a range in its file')
+                    or not all(map(finite, (lo, hi, speed))) or not 0 <= lo < hi or speed <= 0):
+                raise HistoryError('Invalid put back edit: it needs a take, a range in its file and a speed')
         if op['kind'] == 'broll_replace':
             from .broll_run import validate_replace
             try:

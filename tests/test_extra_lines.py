@@ -272,7 +272,8 @@ def test_a_saved_put_back_needs_its_take_and_a_valid_range():
             p.build()
             assert [e["status"] for e in p.server._last.edit_log] == ["orphaned"]
             assert (_rows(p.server), _cut(p.server)) == (rows, before)
-        for changes in ({"asset_id": 1}, {"source_sha256": None}, {"source_in_s": -1}, {"source_in_s": "4"}, {"source_out_s": 0}):
+        for changes in ({"asset_id": 1}, {"source_sha256": None}, {"source_in_s": -1}, {"source_in_s": "4"}, {"source_out_s": 0},
+                        {"speed": None}, {"speed": 0}):
             save(**changes)
             try:
                 load_history(p.proj)
@@ -399,22 +400,29 @@ def test_put_back_plays_a_first_word_that_the_transcript_puts_too_early():
     assert _heard(after) == [0, 1, 2, 10, 11, 12, 20, 21, 22]
 
 
-def test_a_nudged_clip_opens_when_a_new_script_gives_it_a_speed():
-    speed = lambda value: batch(1, action="speed", clip_id="segment:0", speed=value)
-    nudge = lambda clip: {"kind": "adjust", "seg_id": clip, "edge": "out", "delta_ms": -33}
+def _rewritten(lines, script, edits, clip):
+    with _project(*lines, script=script) as p:
+        for op in edits:
+            p.server.m_edits_apply({"op": {**op, "key": _rows(p.server)[0]["key"]} if op["kind"] == "put_back" else op})
+        (p.proj / "script.md").write_text(script[1] + "\n")
+        p.build()
+        line = next(s for s in p.server._last.segments if s.seg_id == clip)
+        return round(line.source_out_s, 3), round(line.timeline_speed, 3)
+
+
+def test_a_new_script_keeps_the_edits_and_the_speed_of_a_line_that_was_put_back():
+    nudge = {"kind": "adjust", "seg_id": "back:2", "edge": "out", "delta_ms": -33}
+    drag = batch(3, action="trim", clip_id="segment:back:2", source_in_s=9.0, source_out_s=12.1)
+    for edit, out in ((nudge, 12.467), (drag, 12.1)):
+        fast = batch(1, action="speed", clip_id="segment:0", speed=1.25)
+        assert _rewritten((PICK, 5, COUSIN, WRITE), (PICK, WRITE), (fast, {"kind": "put_back"}, edit), "back:2") == (out, 1)
+
+
+def test_a_nudged_clip_opens_when_a_new_script_changes_its_length():
     sun = "Then wait for the sun to move across the kitchen floor."
-    for lines, script, edits, clip, out in (
-            ((PICK, 5, COUSIN, WRITE), (PICK, WRITE), (speed(1.25), {"kind": "put_back"}, nudge("back:2")), "back:2", 12.467),
-            ((PICK, WRITE, sun), (PICK, sun), (speed(1.25), speed(1), nudge("0")), "0", 13.967)):
-        with _project(*lines, script=script) as p:
-            for op in edits:
-                p.server.m_edits_apply({"op": {**op, "key": _rows(p.server)[0]["key"]} if op["kind"] == "put_back" else op})
-            before = next(s for s in p.server._last.segments if s.seg_id == clip)
-            (p.proj / "script.md").write_text(script[1] + "\n")
-            p.build()
-            after = next(s for s in p.server._last.segments if s.seg_id == clip)
-            assert before.timeline_speed == 1 and round(after.source_out_s, 3) == out, (clip, before, after)
-            assert abs(after.timeline_speed - (1.25 if clip == "back:2" else 1)) < 0.05, (clip, after)
+    speed = lambda value: batch(1, action="speed", clip_id="segment:0", speed=value)
+    nudge = {"kind": "adjust", "seg_id": "0", "edge": "out", "delta_ms": -33}
+    assert _rewritten((PICK, WRITE, sun), (PICK, sun), (speed(1.25), speed(1), nudge), "0") == (13.967, 1)
 
 
 def test_only_the_first_cut_of_a_written_script_lists_extra_lines():
