@@ -246,6 +246,7 @@ final class AppModel: ObservableObject {
     }
     @Published var graphicsOperation: GraphicsOperation?
     @Published var graphicsOperationNote: GraphicsNote?
+    @Published var graphicsSetupError: String?
     @Published var graphicsNotPlaced: String?
     @Published private(set) var graphicsDraftPaths: Set<String> = []
     func noteGraphicsDrafts(_ paths: Set<String>) { if graphicsDraftPaths != paths { graphicsDraftPaths = paths } }
@@ -801,7 +802,7 @@ final class AppModel: ObservableObject {
         previewRebuilding = false; previewShouldResume = false
         waveforms = [:]
         reviewItems = []; reviewCounts = [:]; cutNumbers = ""; openWarnings = []; briefInfo = nil; recordInfo = nil
-        showExportModal = false; exportResult = nil; exportWarnings = []; graphicsNotPlaced = nil; graphicsOperationNote = nil
+        showExportModal = false; exportResult = nil; exportWarnings = []; graphicsNotPlaced = nil; graphicsOperationNote = nil; graphicsSetupError = nil
         aiEditMode = false; aiContextURLs = []; aiContextSizes = [:]; aiAttachments = []; aiSummary = ""
         aiPrompt = Self.defaultAIPrompt; aiAllowReorder = false; aiAllowRepeat = false
         feedbackNotes = []; keepConstraints = []; feedbackDraft = nil
@@ -1334,6 +1335,10 @@ final class AppModel: ObservableObject {
         if hasProject {
             if graphicsRun?.isActive == true {
                 errorMessage = "Finish or close the graphics run before linking another folder."
+                return
+            }
+            if graphicsOperation?.kind == "setup" {
+                errorMessage = "Wait for the motion graphics setup to finish before linking another folder."
                 return
             }
             do {
@@ -3013,6 +3018,7 @@ final class AppModel: ObservableObject {
     }
 
     func copyBrief(_ reply: BriefReply, toFolder: Bool = true) -> BriefInfo {
+        defer { if toFolder { refreshGraphicsState() } }
         let brief = URL(fileURLWithPath: reply.path)
         var url = brief, place = BriefInfo.Place.projectOnly
         if toFolder, videoFolderOnOldFlow {

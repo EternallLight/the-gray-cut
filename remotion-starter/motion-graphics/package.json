@@ -1,0 +1,34 @@
+{
+  "name": "graycut-remotion-starter",
+  "version": "1.0.0",
+  "private": true,
+  "license": "MIT",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "studio": "remotion studio",
+    "browser": "remotion browser ensure",
+    "stills": "tsx scripts/stills.ts",
+    "check:scene-fit": "tsc",
+    "check:backgrounds": "tsx scripts/check-plates.ts",
+    "scene:list": "\"${GRAYCUT_PYTHON:-python3}\" scripts/scene-record.py",
+    "scene:built": "\"${GRAYCUT_PYTHON:-python3}\" scripts/scene-record.py --built",
+    "scene:timing": "\"${GRAYCUT_PYTHON:-python3}\" scripts/scene-timing.py"
+  },
+  "dependencies": {
+    "@remotion/bundler": "4.0.553",
+    "@remotion/cli": "4.0.553",
+    "@remotion/google-fonts": "4.0.553",
+    "@remotion/renderer": "4.0.553",
+    "react": "19.3.1",
+    "react-dom": "19.3.1",
+    "remotion": "4.0.553"
+  },
+  "devDependencies": {
+    "@types/node": "^22",
+    "@types/react": "^19",
+    "tsx": "4.23.18",
+    "typescript": "7.1.2"
+  }
+}

@@ -38,7 +38,7 @@ class ProviderError(RuntimeError):
 
 
 @functools.cache
-def _adopt_login_shell_path() -> None:
+def adopt_login_shell_path() -> None:
     try:
         output = subprocess.run([os.environ.get("SHELL") or "/bin/zsh", "-lic", 'printf "GRAYCUT_PATH=%s" "$PATH"'],
                                 stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=15).stdout
@@ -53,7 +53,7 @@ def _adopt_login_shell_path() -> None:
 def detect(provider: str, executable: str | None = None) -> dict:
     if provider not in {"claude", "codex"}:
         raise ValueError("Unknown AI provider")
-    _adopt_login_shell_path()
+    adopt_login_shell_path()
     candidates = [executable] if executable else [
         shutil.which(provider),
         str(Path.home() / ".local/bin" / provider),

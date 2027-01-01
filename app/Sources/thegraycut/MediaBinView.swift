@@ -151,7 +151,7 @@ struct MediaBinView: View {
                     if let run = model.graphicsRun {
                         if run.generate != nil, run.isWorking { GenerateRunCard(run: run) } else { graphicsCard(run) }
                     } else if query.isEmpty {
-                        GraphicsIdleCard(rows: group.rows)
+                        if model.graphicsNeedsSetup(graphicsState) { GraphicsSetupCard() } else { GraphicsIdleCard(rows: group.rows) }
                     }
                 }
                 if let coverageTitle { coverageCard(coverageTitle) }

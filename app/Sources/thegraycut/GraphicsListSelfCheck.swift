@@ -12,6 +12,7 @@ func runGraphicsListSelfCheck() async -> Bool {
         await graphicsBlockerChecks(check, fixture)
         graphicsExportCheckRules(check, fixture)
         await graphicsOperationChecks(check)
+        try await graphicsSetupChecks(check, root.appendingPathComponent("Setup.thegraycut"))
         try await graphicsExportFlowChecks(check, fixture)
     } catch {
         check("the graphics list fixture", false, "\(error)")
@@ -466,4 +467,70 @@ private func graphicsOperationChecks(_ check: SelfCheckLog) async {
           discard?.1["confirm"] as? Bool == true && discard?.1["id"] as? String == "jx" && asked && discardRefused
           && model.graphicsOperationNote == GraphicsNote(ok: true, text: "The unfinished change was discarded. Its records stay in its job folder."),
           "\(calls.map(\.0)) \(String(describing: model.graphicsOperationNote))")
+}
+
+@MainActor
+private func graphicsSetupChecks(_ check: SelfCheckLog, _ project: URL) async throws {
+    let model = AppModel()
+    defer { model.teardown() }
+    let withoutProject = model.graphicsNeedsSetup(nil)
+    let (bundle, meta) = (ProjectBundle(dir: project), ProjectMeta(name: "Setup", inputs: [], script: nil, lastRun: nil))
+    try FileManager.default.createDirectory(at: project, withIntermediateDirectories: true)
+    try bundle.write(meta)
+    model.adopt(bundle, meta)
+    var calls: [String] = []
+    var refuse: String? = "Motion graphics are already being set up."
+    let engine = EngineClient(requestHandler: { method, _ in
+        try await MainActor.run {
+            calls.append(method)
+            if let refuse, method == "graphics.setup" { throw RpcError(code: -32602, message: refuse) }
+            return try JSONSerialization.data(withJSONObject: method == "graphics.state" ? ["state": NSNull()] : ["started": true])
+        }
+    })
+    model.engine = engine
+    func notify(_ method: String, _ params: [String: Any]) {
+        engine.handleLine(try! JSONSerialization.data(withJSONObject: ["jsonrpc": "2.0", "method": method, "params": params]))
+    }
+    func until(_ condition: () -> Bool) async -> Bool {
+        for _ in 0..<100 where !condition() { try? await Task.sleep(nanoseconds: 20_000_000) }
+        return condition()
+    }
+    func start() async -> Bool {
+        let before = calls.filter { $0 == "graphics.setup" }.count
+        model.startGraphicsSetup()
+        return await until { calls.filter { $0 == "graphics.setup" }.count > before }
+    }
+
+    let asked = await start()
+    let refused = await until { model.graphicsSetupError == "Motion graphics are already being set up." }
+    check("a refused setup leaves its reason and a button that works again",
+          !withoutProject && model.graphicsNeedsSetup(nil) && asked && refused && model.graphicsSetupBlocker == nil,
+          "\(calls) \(model.graphicsSetupError ?? "nil") \(model.graphicsSetupBlocker ?? "nil")")
+    refuse = nil
+    let started = await start()
+    let busy = model.graphicsSetupError == nil && model.graphicsSetupBlocker == "Motion graphics are being set up."
+        && model.runningJobs == ["Motion graphics setup"]
+    model.linkVideoFolder(project)
+    let waits = model.videoFolder == nil && model.errorMessage == "Wait for the motion graphics setup to finish before linking another folder."
+    model.errorMessage = nil
+    notify("graphics.progress", ["operation": "setup", "line": "Installing packages…"])
+    let line = await until { model.graphicsOperation?.line == "Installing packages…" }
+    notify("graphics.operation", ["operation": "setup", "ok": false, "message": "No internet."])
+    let failed = await until { model.graphicsSetupError == "No internet." }
+    check("a setup shows its progress and a failure that can be tried again",
+          started && busy && waits && line && failed && model.videoFolder == nil && model.graphicsSetupBlocker == nil,
+          "\(model.runningJobs) \(model.graphicsSetupError ?? "nil")")
+    _ = await start()
+    notify("graphics.operation", ["operation": "setup", "ok": true, "message": "Ready.", "folder": project.path])
+    let linked = await until { model.videoFolder?.path == project.standardizedFileURL.path }
+    let saved = try bundle.read().videoFolder
+    func state(_ kind: String) -> GraphicsState {
+        GraphicsState(slug: nil, published: nil, problems: [GraphicsProblem(kind: kind, message: "", blocking: true)], scenes: [])
+    }
+    check("a finished setup links its folder", linked && saved == model.videoFolder?.path && model.toast?.title == "Motion graphics are ready",
+          "\(saved ?? "nil") \(model.errorMessage ?? "nil")")
+    check("only a linked folder without a Remotion project offers a setup",
+          !model.graphicsNeedsSetup(nil) && !model.graphicsNeedsSetup(state("listing")) && model.graphicsNeedsSetup(state("link")))
+    model.videoFolder = project.appendingPathComponent("gone")
+    check("a linked folder that is missing never offers a setup", !model.graphicsNeedsSetup(state("link")))
 }

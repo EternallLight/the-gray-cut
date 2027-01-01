@@ -428,6 +428,7 @@ class Server:
         self._graphics_state = graphics_state.Refresher(self)
         self._preview = None
         self._migration = None
+        self._setup = None
         self._builds = {}
         # method name -> (handler, is_async); handlers take a params dict
         self._methods = {
@@ -472,6 +473,7 @@ class Server:
             "graphics.preview.start": (self.m_graphics_preview_start, False),
             "graphics.preview.stop": (self.m_graphics_preview_stop, False),
             "graphics.migrate": (self.m_graphics_migrate, False),
+            "graphics.setup": (self.m_graphics_setup, False),
             "graphics.jobs": (self.m_graphics_jobs, False),
             "graphics.job.stop": (self.m_graphics_job_stop, False),
             "graphics.job.undo": (self.m_graphics_job_undo, False),
@@ -1017,6 +1019,7 @@ class Server:
         self._cancel_waveforms()
         self._cancel_chat()
         self._close_graphics()
+        self._stop_setup()
         self._session = SimpleNamespace(
             project=project, script=str(retold) if retell is not None and retold.exists() else script,
             guide=script, retell=retell, inputs=list(inputs),
@@ -2560,6 +2563,29 @@ class Server:
         threading.Thread(target=graphics_state.migrate, daemon=True,
                          args=(adapter, lock, brief, self._notify, after, self._migration)).start()
         return {'started': True}
+
+    def m_graphics_setup(self, p):
+        self._first_only("The motion graphics setup")
+        from .graphics_run import Run
+        from .graphics_setup import set_up
+        project = Path(self._need_session().project)
+        if self._setup is not None and self._setup[1].is_alive():
+            raise RpcError(INVALID_PARAMS, "Motion graphics are already being set up.")
+        run = Run()
+        thread = threading.Thread(target=set_up, daemon=True, args=(project, self._linked_folder(), self._notify, run))
+        self._setup = (run, thread)
+        thread.start()
+        return {'started': True}
+
+    def _stop_setup(self):
+        from .graphics_run import stop_group
+        if self._setup is None:
+            return
+        (run, thread), self._setup = self._setup, None
+        run.stopping = True
+        if run.proc is not None and run.proc.poll() is None:
+            stop_group(run.proc)
+        thread.join(10)
 
     def _graphics_job_call(self, call, *args):
         from .graphics_adapter import Refused
@@ -4455,6 +4481,7 @@ class Server:
         finally:
             self.m_shorts_fill_cancel({})
             self._close_graphics(graphics_jobs.QUIT, wait_s=10)
+            self._stop_setup()
             self._cancel_chat()
             if self._chat_worker is not None:
                 self._chat_worker.join(timeout=5)

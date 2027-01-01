@@ -97,6 +97,7 @@ func runBriefFolderSelfCheck() -> Bool {
         try fm.createDirectory(at: bundle.dir.appendingPathComponent("motion-graphics-refs"), withIntermediateDirectories: true)
         try ref.write(to: bundle.dir.appendingPathComponent("motion-graphics-refs/SceneA-1.jpg"))
         try plan("{\"version\": 1}\n")
+        try wait("the graphics list to be read after the plan") { stub.listReads > 0 }
         try expect(inFolder() == [stub.data, stub.text] && digests() == [stub.data, stub.text].map(FolderExport.digest) && questions.isEmpty,
                    "a plan did not copy the brief's two files into the video folder and record them")
         try expect((try? Data(contentsOf: folder.appendingPathComponent("motion-graphics-refs/SceneA-1.jpg"))) == ref,
@@ -267,6 +268,7 @@ func runBriefFolderSelfCheck() -> Bool {
 private final class BriefFolderStub {
     let files: [URL]
     var calls: [String] = []
+    var listReads = 0
     var data = Data()
     var text = Data()
     var brief = true
@@ -276,6 +278,7 @@ private final class BriefFolderStub {
 
     func call(_ method: String, _ params: [String: Any]?) async throws -> Data {
         guard ["plan.coverage", "motion_graphics.brief"].contains(method) else {
+            if method == "graphics.state" { listReads += 1 }
             return Data(#"{"runs": [], "notes": [], "constraints": [], "items": [], "counts": {}, "media": [], "sections": []}"#.utf8)
         }
         calls.append(method)

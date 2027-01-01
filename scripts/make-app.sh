@@ -55,6 +55,9 @@ sed -i '' "s|$PYROOT|/install|g" "$ENGINE/python/lib/python3.12/_sysconfigdata__
 install_name_tool -id @rpath/libpython3.12.dylib "$ENGINE/python/lib/libpython3.12.dylib"
 # ------------------------------------------------------------------------------
 
+# the Remotion starter that "Set Up Motion Graphics" copies
+rsync -a --exclude node_modules --exclude out --exclude __pycache__ --exclude .DS_Store remotion-starter "$APP/Contents/Resources/"
+
 # icon.png -> icon.icns
 ICONSET="$(mktemp -d)/icon.iconset"
 mkdir -p "$ICONSET"

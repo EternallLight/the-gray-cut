@@ -201,7 +201,7 @@ extension AppModel {
 
     var generateBlocker: String? {
         if let blocker = graphicsRunBlocker { return blocker }
-        if graphicsOperation != nil { return "The graphics records are being updated." }
+        if let graphicsOperation { return graphicsOperation.blocker }
         if videoFolderOnOldFlow {
             return "This video still uses visual-plan.md. Generate needs the motion-graphics brief: plan coverage again."
         }
@@ -570,13 +570,13 @@ extension AppModel {
     private var graphicsJobs: [String] {
         (graphicsRun?.isActive == true && graphicsRun?.state != .placing ? ["Graphics render"] : [])
             + (liveGraphicsJobIDs.isEmpty ? [] : ["Chat graphics fix"])
+            + (graphicsOperation.map { [$0.job] } ?? [])
     }
 
     var runningJobs: [String] {
         let jobs = [("Build cut", phase == .running && engine?.runsOperation == true), ("AI edit", aiBusy), (brollJobName, brollBusy),
                     ("Footage map", footageMapping), ("Plan Coverage", coveragePlanning), ("Shorts search", shortsFinder.running),
-                    ("Shorts build", shortsBuildTask?.isCancelled == false), ("Export", isExporting), ("Chat answer", chat.turn != nil),
-                    ("Graphics records update", graphicsOperation != nil)]
+                    ("Shorts build", shortsBuildTask?.isCancelled == false), ("Export", isExporting), ("Chat answer", chat.turn != nil)]
         return graphicsJobs + jobs.filter(\.1).map(\.0)
     }
 
@@ -595,6 +595,7 @@ extension AppModel {
         if graphicsRun?.state == .placing { NSSound.beep(); return false }
         cancelGraphicsRun()
         liveGraphicsJobIDs = []
+        graphicsOperation = nil
         return true
     }
 }
