@@ -34,6 +34,7 @@ from types import SimpleNamespace
 
 from . import asr, captions, credentials, graphics_jobs, graphics_scenes, graphics_state, ingest, pacing, rescue, review, sequences
 from .asr import DEFAULT_ENGINE, LOCAL_ENGINE, TURBO, EngineFailure
+from .autoscript import extra_line_notes
 from .broll_media import Bin, MediaEntry, _validate_membership, change_bin, load_bin, register_media, source_problem, visible_media
 from .broll_sections import (associate_source_words, intro_operation, parse_sections, script_words, section_runs, section_slots, sections_text,
                              whole_sequence_section)
@@ -42,8 +43,8 @@ from .broll_inset import XML_INSET_WARNINGS, InsetError, analyze_source, inset_a
 from .broll_timeline import OVERLAY_KINDS, props
 from .cancel import CancelToken, Cancelled
 from .motion_graphics import load_facts
-from .edits import (EditContext, EditHistory, HistoryError, ReplayState, check_script_corrections, load_history, replay_edits,
-                    replay_media, save_history, sequence_start_op, stamp_take, validate_group)
+from .edits import (EditContext, EditHistory, HistoryError, ReplayState, check_script_corrections, load_history, put_back_op,
+                    replay_edits, replay_media, save_history, sequence_start_op, stamp_take, validate_group)
 from .export_otio import write_otio
 from .export_safety import validate_export_paths
 from .export_srt import (SubtitleStyle, chapter_starts, srt_text, write_chapters, write_transcript_srt, write_transcript_txt,
@@ -3722,6 +3723,13 @@ class Server:
             raise RpcError(INVALID_EDIT, "AI replacements must be committed through a validated AI run")
         if op.get("kind") == "sequence_start":
             raise RpcError(INVALID_EDIT, "An opening step is written only when a sequence is made.")
+        if op.get('kind') == 'put_back':
+            note = next((n for n in self._script_notes() if n.get('kind') == 'extra_line' and review.note_key(n) == op.get('key')), None)
+            if note is None:
+                raise RpcError(INVALID_EDIT, 'This line is not in the Review list any more.')
+            op = put_back_op(note, last.segments, last.ctx)
+            if op is None:
+                raise RpcError(INVALID_EDIT, 'This line cannot go back: it already plays, or no clip of its take is left in the cut.')
         if op.get('kind') in {'overlay_move', 'overlay_trim', 'overlay_speed'} and (getattr(last, 'layout', None) is not None or op.get('track_edit')):
             target_id = 'overlay:' + str(op.get('clip_id', ''))
             if any(c['id'] == target_id for c in self._track_layout(last)['clips']):
@@ -4099,9 +4107,16 @@ class Server:
         script, project = self._session.script, self._session.project
         if not script:
             return derived_notes(project)
-        if self._sequence() == MAIN and Path(script) == Path(project) / RETOLD_MD:
-            return retold_notes(project, self._last.st.assets)
-        return []
+        if self._sequence() != MAIN:
+            return []
+        last = self._last
+        if Path(script) == Path(project) / RETOLD_MD:
+            return retold_notes(project, last.st.assets)
+        if not hasattr(last, "extra_lines"):
+            ctx = last.ctx
+            last.extra_lines = extra_line_notes(ctx.spoken_by_asset, last.st.assets, ctx.span_by_id.values(), ctx.tokens,
+                                                ctx.attempts)
+        return last.extra_lines
 
     def m_review_mark(self, p):
         self._need_session()

@@ -11,7 +11,7 @@ Sources: low-confidence segments, ad-lib markers, trimmed-restart markers
 (FIX 2), possible-retake markers, pause-tightened markers (FIX 3),
 rescued-paraphrase markers (FIX 8), uncovered sentences, derived-script notes
 (script-free mode: ambiguous repeats and abandoned takes; retell mode: sentences
-left out and abandoned takes), orphaned edit ops, the
+left out and abandoned takes), spoken lines outside the script, orphaned edit ops, the
 output-QA report (missing sentences, repeats, silences) — collapsed to a single
 staleness warning when the render no longer matches the current edit — pacing
 suggestions (optional drops — never auto-applied), and the cut report's hints.
@@ -21,6 +21,7 @@ from __future__ import annotations
 from collections.abc import Sequence
 from pathlib import Path
 
+from .export_screencasts import _clock
 from .screen_text import KINDS
 from .trim import LOW_CONF
 
@@ -59,6 +60,11 @@ def _heard_at(segments: list[dict], note: dict) -> float | None:
     if any(sum(at is not None for at in sentence) < HEARD_SHARE * len(sentence) for sentence in heard):
         return None
     return next((at for sentence in heard for at in sentence if at is not None), None)
+
+
+def note_key(note: dict) -> str:
+    kind = note.get("kind", "derived-note").replace("_", "-")
+    return f"{kind}:{note.get('sha', note.get('asset_id', ''))}:{note.get('start', 0.0):.3f}"
 
 
 def _repeat_detail(seg: dict) -> str:
@@ -148,11 +154,18 @@ def assemble(segments: list[dict], spans: list[dict], edit_log: list[dict],
     for n in derived_notes:
         kind = n.get("kind", "derived-note").replace("_", "-")
         aid, start = n.get("asset_id", ""), n.get("start", 0.0)
+        if kind == "extra-line":
+            if _heard_at(segments, n) is None:
+                add(note_key(n), kind, n["reason"], f"Take {aid}, {_clock(start)} to {_clock(n['end'])}. "
+                    "Not in the script, so it was left out.")
+                items[-1].update(asset_id=aid, source_s=start,
+                                 can_put_back=any(s.get("asset_id") == aid for s in segments))
+            continue
         text, detail = f"take {aid} · {start:.1f}–{n.get('end', 0.0):.1f}s", n.get("reason", "")
         at = _heard_at(segments, n) if kind == "left-out" else _note_at(segments, n)
         if kind == "left-out":
             text, detail = detail, text + ("" if at is None else " · plays in the cut")
-        add(f"{kind}:{n.get('sha', aid)}:{start:.3f}", kind, text, detail, None, at)
+        add(note_key(n), kind, text, detail, None, at)
         if kind == "left-out":
             items[-1]["ids"] = n.get("ids", [])
 

@@ -368,6 +368,9 @@ struct ReviewItem: Decodable, Identifiable {
     let text: String
     let detail: String
     let reviewed: Bool
+    var assetId: String? = nil
+    var sourceS: Double? = nil
+    var canPutBack: Bool? = nil
     var id: String { key }
 }
 

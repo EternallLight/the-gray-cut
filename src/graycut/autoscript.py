@@ -5,13 +5,14 @@ import hashlib
 import json
 import re
 from collections import deque
+from collections.abc import Iterable
 from dataclasses import asdict, dataclass
 from difflib import SequenceMatcher
 from itertools import groupby
 
 from rapidfuzz import fuzz
 
-from .models import Asset, ScriptToken, SpokenToken, normalize
+from .models import Asset, Attempt, ScriptToken, Sentence, SpokenToken, normalize
 from .reconciler import FILLERS, START_MIN
 from .script_norm import _COMMENT, _SKIP_SECTION, MD_LEADERS
 
@@ -451,6 +452,10 @@ def _reads_as(markdown: str, sentences: list[list[SpokenToken]]) -> bool:
     return lines == [_text(s) for s in sentences]
 
 
+def _middles(sentence: list[SpokenToken]) -> list[float]:
+    return [round((t.start + t.end) / 2, 3) for t in sentence if not _is_filler(t)]
+
+
 def left_out_notes(markdown: str, spoken_by_asset: dict[str, list[SpokenToken]],
                    assets: list[Asset]) -> list[dict] | None:
     repeats: list[list[SpokenToken]] = []
@@ -465,7 +470,7 @@ def left_out_notes(markdown: str, spoken_by_asset: dict[str, list[SpokenToken]],
     last: dict | None = None
     for said, ids in told:
         asset_id, start, end = said[0].asset_id, said[0].start, said[-1].end
-        words = [round((t.start + t.end) / 2, 3) for t in said if not _is_filler(t)]
+        words = _middles(said)
         if ids and ids[0] in kept:
             last = None
         elif (last and last["asset_id"] == asset_id and bool(last["ids"]) == bool(ids)
@@ -480,6 +485,38 @@ def left_out_notes(markdown: str, spoken_by_asset: dict[str, list[SpokenToken]],
                  for n in notes if n.kind == "abandoned_take"]
     shas = {a.id: a.sha256 for a in assets}
     return [{**n, "sha": shas[n["asset_id"]]} for n in left_out]
+
+
+EXTRA_LINE_MIN_WORDS = 4
+_RETAKE_TALK = re.compile(r"\blet me\b.*\b(again|over|one more time)\b")
+
+
+def extra_line_notes(spoken_by_asset: dict[str, list[SpokenToken]], assets: list[Asset],
+                     spans: Iterable[Sentence], tokens: list[ScriptToken],
+                     attempts: list[Attempt]) -> list[dict]:
+    scripted = [{w for t in tokens[s.lo:s.hi] for form in t.match_forms for w in form} for s in spans]
+    if not scripted:
+        return []
+    read = {(a.asset_id, i) for a in attempts for i in range(a.spoken_lo, a.spoken_hi)}
+    shas = {a.id: a.sha256 for a in assets}
+    notes: list[dict] = []
+    for sentence in _derive(spoken_by_asset, assets)[0]:
+        for was_read, group in groupby(sentence, key=lambda t: (t.asset_id, t.idx) in read):
+            said = list(group)
+            content = _content(said)
+            if (was_read or min(len(set(content) - line) for line in scripted) < EXTRA_LINE_MIN_WORDS
+                    or _RETAKE_TALK.search(" ".join(content))):
+                continue
+            asset_id, start, end, lo, hi = said[0].asset_id, said[0].start, said[-1].end, said[0].idx, said[-1].idx + 1
+            last = notes[-1] if notes else None
+            if (last and last["asset_id"] == asset_id and start - last["end"] < PARAGRAPH_PAUSE_S
+                    and all(_is_filler(t) for t in spoken_by_asset[asset_id][last["hi"]:lo])):
+                last.update(end=end, hi=hi, reason=f"{last['reason']} {_words(said)}",
+                            words=[*last["words"], _middles(said)])
+            else:
+                notes.append({**asdict(DerivedNote("extra_line", asset_id, start, end, _words(said))),
+                              "words": [_middles(said)], "lo": lo, "hi": hi, "sha": shas[asset_id]})
+    return notes
 
 
 def anchor_spans(markdown: str, tokens: list[ScriptToken],

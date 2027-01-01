@@ -137,6 +137,7 @@ func runRedesignSelfCheck() -> Bool {
     check("reference setup: compact cards and actions stay visible", referenceSetupSelfCheck())
     check("retell: the checkbox shows before the first cut, and a run needs a model until the retold script exists", retellSelfCheck())
     check("review: a left-out sentence shows all its words, its take and its time", leftOutSelfCheck())
+    check("review: an extra line shows all its words, plays from its take and can be put back", extraLineSelfCheck())
     check("welcome window: recent rows, buttons and empty state render offscreen", welcomeSelfCheck())
     check("review workspace: preview resizes above the timeline and transcript", reviewResizeSelfCheck())
     check("video folder: the media bin shows the link, Refresh and the missing-folder state", videoFolderBinSelfCheck())
@@ -486,6 +487,49 @@ private func leftOutSelfCheck() -> Bool {
         guard leftOut.all, leftOut.height > short.height * 2 else { throw AppError("shown \(leftOut), an ad-lib shows \(short)") }
         return true
     } catch { print("Left-out check failed: \(error)"); return false }
+}
+
+@MainActor
+private func extraLineSelfCheck() -> Bool {
+    let words = (1...12).map { "This is extra line number \($0) of one long run." }.joined(separator: " ")
+    let detail = "Take 1, 0:39 to 0:43. Not in the script, so it was left out."
+    let take = URL(fileURLWithPath: "/tmp/1.mp4"), model = AppModel()
+    var edits: [[String: Any]] = []
+    model.engine = EngineClient(requestHandler: { method, params in
+        if method == "edits.apply", let op = params?["op"] as? [String: Any] { await MainActor.run { edits.append(op) } }
+        throw AppError("Extra line check captured the request")
+    })
+    model.inputURLs = [URL(fileURLWithPath: "/tmp/2.mp4"), take]
+    defer { model.teardown() }
+    func shown(canPutBack: Bool) throws -> InspectorHost {
+        let json: [String: Any] = ["key": "extra-line:abc:39.000", "kind": "extra-line", "span_id": NSNull(), "at_s": NSNull(), "text": words,
+                                   "detail": detail, "reviewed": !canPutBack, "asset_id": "1", "source_s": 39.5, "can_put_back": canPutBack]
+        model.reviewItems = [try EngineClient.decoder().decode(ReviewItem.self, from: JSONSerialization.data(withJSONObject: json))]
+        let host = InspectorHost(ReviewPanel().environmentObject(model), size: NSSize(width: 360, height: 640))
+        if let path = ProcessInfo.processInfo.environment["GRAYCUT_REFERENCE_SCREENSHOTS"] {
+            try host.snapshot(URL(fileURLWithPath: path).appendingPathComponent("review-extra-line-\(canPutBack).png"))
+        }
+        return host
+    }
+    func plays() -> Bool {
+        defer { model.sourcePreview = nil }
+        return model.sourcePreview?.url == take && model.sourcePreview?.at == 39.5 && model.sourcePreview?.text == words
+    }
+    do {
+        let host = try shown(canPutBack: true)
+        defer { host.close() }
+        guard ["Left out: not in the script", words, detail, "Hear", "Put back"].allSatisfy({ host.listHeight($0) > 0 }),
+              host.listHeight(words) > host.listHeight(detail) * 4 else { throw AppError("the row hides its words, its place or a button") }
+        guard model.timeline == nil, host.press("Hear", inList: true), plays() else { throw AppError("Hear did not open the take at the line") }
+        model.seek(to: model.reviewItems[0])
+        guard plays() else { throw AppError("a click on the row did not open the take at the line") }
+        guard host.press("Put back", inList: true), edits.count == 1,
+              edits[0] as? [String: String] == ["kind": "put_back", "key": "extra-line:abc:39.000"] else { throw AppError("Put back sent \(edits)") }
+        let stuck = try shown(canPutBack: false)
+        defer { stuck.close() }
+        guard stuck.listHeight("Hear") > 0, stuck.listHeight("Put back") == 0 else { throw AppError("a line with no clip left offers Put back") }
+        return true
+    } catch { print("Extra line check failed: \(error)"); return false }
 }
 
 @MainActor
@@ -1157,17 +1201,21 @@ final class InspectorHost {
     func mentions(_ part: String) -> Bool { !find { $0.contains(part) }.isEmpty }
 
     func listHeight(_ name: String) -> CGFloat {
+        find({ $0 == name }, in: listRoots()).map { $0.accessibilityFrame?().height ?? 0 }.max() ?? 0
+    }
+
+    private func listRoots() -> [AnyObject] {
         // A List hides its rows from the window's accessibility tree.
         var views = [window.contentView].compactMap { $0 }, roots: [AnyObject] = []
         while let view = views.popLast() {
             views += view.subviews
             roots += (view.accessibilityChildren() ?? []).map { $0 as AnyObject }
         }
-        return find({ $0 == name }, in: roots).map { $0.accessibilityFrame?().height ?? 0 }.max() ?? 0
+        return roots
     }
 
-    func press(_ name: String) -> Bool {
-        guard find({ $0 == name }).contains(where: { $0.accessibilityPerformPress?() == true }) else { return false }
+    func press(_ name: String, inList: Bool = false) -> Bool {
+        guard find({ $0 == name }, in: inList ? listRoots() : nil).contains(where: { $0.accessibilityPerformPress?() == true }) else { return false }
         settle()
         return true
     }

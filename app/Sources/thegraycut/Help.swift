@@ -220,6 +220,9 @@ struct HelpView: View {
             flag("Uncovered sentences",
                  "No confident take was found for this script sentence, so it's missing from the cut.",
                  "Check whether you actually read it. If you did and it's still missing, the transcriber may have mangled a technical word — add it to the Lexicon and reprocess, or fill the gap manually.")
+            flag("Left out: not in the script",
+                 "You said a whole line that isn't in the script, so it was left out of the cut. The row shows the words you said. Very short lines, second reads and talk like “let me do that again” are not listed.",
+                 "Click Hear to play the line from your recording. Click Put back to add it to the cut (⌘Z undoes that). If you don't need the line, tick it off.")
             flag("Bridged sentences (verify by ear)",
                  "The transcriber routinely swallows very short sentences (“Same tool.”). The words are usually still on the take, in the gap between the neighbouring clips — so that gap was kept and marked instead of cutting the sentence out mid-thought.",
                  "Listen to the join. If the sentence really is there, tick it off; if the gap is junk, trim it away or delete it.")
@@ -237,8 +240,8 @@ struct HelpView: View {
                  "Look at that moment. If it is private, cut it out or cover it; if it is harmless, tick it off.")
             h("Automatic trims to confirm")
             flag("Ad-libs (kept & marked)",
-                 "You said something that isn't in the script. It was kept in place — the engine never deletes your words on its own.",
-                 "Decide whether it belongs. Delete the clip if not.")
+                 "You said a few extra words inside a script sentence. They were kept in place. A whole extra line is left out instead, and you find it under “Left out: not in the script”.",
+                 "Decide whether they belong. Cut them out if not.")
             flag("Trimmed restarts (confirm)",
                  "A false start at the head of a sentence (“So the— So the point is…”) was trimmed, keeping the complete read.",
                  "Confirm the join sounds clean.")

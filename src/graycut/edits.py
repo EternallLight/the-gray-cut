@@ -33,7 +33,7 @@ from copy import copy, deepcopy
 from dataclasses import asdict, dataclass, field, replace
 from pathlib import Path
 
-from .models import Attempt, EditSegment, Sentence, SpokenToken
+from .models import Attempt, EditSegment, Sentence, SpokenToken, speech_segments
 from .sequences import AI_RUNS, EDITS, EDITS_LOCK, EDITS_REQUIRED, HISTORY, MAIN, sequence_path
 from .store import atomic_write
 from .timeutil import snap
@@ -412,6 +412,32 @@ def validate_group(op):
                 raise ValueError('A grouped adjustment needs an in, out or slip edge and finite delta_ms')
         else:
             validate_overlay_operation({**inner, 'id': 1})
+
+
+def put_back_op(note, segs, ctx):
+    asset_id = note["asset_id"]
+    line = build_segment(asset_id, Sentence(0, 0, 0, 0), ctx.spoken_by_asset[asset_id], note["lo"], note["hi"], 1.0,
+                         ctx.assets, regions=ctx.regions_by_asset.get(asset_id))
+    lo, hi = line.source_in_s, line.source_out_s
+    reach = []
+    for s in speech_segments(segs):
+        if s.asset_id != asset_id:
+            continue
+        if s.source_in_s + s.source_out_s < lo + hi:
+            reach.append((lo - s.source_out_s, s.seg_id, "out", hi - s.source_out_s, s.source_out_s, lo, s.timeline_speed))
+        else:
+            reach.append((s.source_in_s - hi, s.seg_id, "in", s.source_in_s - lo, hi, s.source_in_s, s.timeline_speed))
+    if not reach:
+        return None
+    hole, seg_id, edge, grow, start, end, speed = min(reach)
+    if grow * ctx.timebase < 1:
+        return None
+    ops = [{"kind": "adjust", "seg_id": seg_id, "edge": edge, "delta_ms": grow * 1000 * (1 if edge == "out" else -1)}]
+    if hole * ctx.timebase / speed >= 2:
+        ops.append({"kind": "timeline_edit", "action": "batch", "steps": [
+            {"action": "ripple_delete", "clip_id": "segment:" + seg_id, "asset_id": asset_id,
+             "source_in_s": start, "source_out_s": end}]})
+    return {"kind": "group", "footprint": True, "ops": ops}
 
 
 def group_ids(op):
