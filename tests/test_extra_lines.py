@@ -129,6 +129,13 @@ def test_the_same_line_said_again_gives_one_row():
         assert _played(p) == f"{PICK} {COUSIN} {WRITE}".split() and _rows(p.server) == []
 
 
+def test_two_different_lines_that_sound_alike_are_both_listed():
+    first = "The first plan costs ten dollars every month and it comes with five seats."
+    second = "The second plan costs twenty dollars every month and it comes with nine seats."
+    with _project(PICK, first, second, WRITE, 40, second) as p:
+        assert [i["text"] for i in _rows(p.server)] == [first, second]
+
+
 def test_a_split_clip_keeps_one_row_for_its_marker():
     with _project(PICK, "Write each spot down, dear friends, so nobody else sits there by mistake.") as p:
         p.server.m_edits_apply({"kind": "split", "seg_id": "1", "at_s": 6.0})

@@ -527,7 +527,8 @@ def extra_line_notes(spoken_by_asset: dict[str, list[SpokenToken]], assets: list
 
     kept: list[int] = []
     for i in sorted(range(len(notes)), key=order):
-        if all(_similarity(texts[i], texts[k]) < REPEAT_SIMILARITY for k in kept):
+        if all(_similarity(texts[i], texts[k]) < REPEAT_SIMILARITY
+               or len(set(texts[i]) - set(texts[k])) >= EXTRA_LINE_MIN_WORDS for k in kept):
             kept.append(i)
     return [notes[i] for i in sorted(kept)]
 
