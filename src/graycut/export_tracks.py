@@ -119,7 +119,7 @@ def write_tracks(layout, segments, assets, path, effect_media=(), cancel=None, l
                 mono = kind == 'audio' and all(assets[c['asset_id']].audio_channels == 1 for c in clips)
                 lane = ET.SubElement(parent, 'track', (MONO_TRACK_ATTRS if mono else STEREO_TRACK_ATTRS) if kind == 'audio' else {})
                 track_nodes[track['id']] = lane
-                roles[lane] = track.get('role') or TRACK_ROLES.get(track['id'], kind)
+                roles[lane] = track.get('role') or (TRACK_ROLES.get(track['id'], kind) if not finishing or finishing.talking_head else kind)
                 ET.SubElement(lane, 'name').text = track['name']
                 ET.SubElement(lane, 'enabled').text = 'FALSE' if (track['muted'] if kind == 'audio' else not track['visible']) else 'TRUE'
                 ET.SubElement(lane, 'locked').text = 'TRUE' if track['locked'] else 'FALSE'

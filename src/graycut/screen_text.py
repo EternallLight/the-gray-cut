@@ -97,7 +97,7 @@ def save_screen_text(project, asset, start_s, end_s, hits):
 
 
 def _shown(layout, media):
-    assets = {entry.asset.id: entry.asset for entry in media.values() if entry.role == 'screencast'}
+    assets = {entry.asset.id: entry.asset for entry in media.values() if entry.role in ('screencast', 'video')}
     tracks = {track['id'] for track in layout['tracks'] if track['kind'] == 'video' and track['visible']}
     return [(clip, assets[clip['asset_id']]) for clip in sorted(layout['clips'], key=lambda clip: clip['start_frame'])
             if clip['kind'] == 'video' and clip['track_id'] in tracks and clip['visible'] and not clip['suppressed']

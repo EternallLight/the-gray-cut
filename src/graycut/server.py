@@ -48,6 +48,7 @@ from .export_otio import write_otio
 from .export_safety import validate_export_paths
 from .export_srt import (SubtitleStyle, chapter_starts, srt_text, write_chapters, write_transcript_srt, write_transcript_txt,
                          write_words_srt, write_words_txt, section_starts)
+from . import template
 from .export_xmeml import TIMEBASE, sequence_size, sequence_spec, write_xmeml
 from .finishing import Finishing, graphics_modes, load_kit, manifest_path
 from .ingest import validate_recording_ids
@@ -232,7 +233,7 @@ def serialize_timeline(segments, by_id, timebase: int = TIMEBASE, *, overlays=()
 
 
 REASONS = {"takes": "Add talking-head takes first", "script": "Add a script first",
-           "screencasts": "Add a screencast first"}
+           "screencasts": "Add a screencast first", "clips": "Add a clip first"}
 SCRIPT_CHANGED = "The script changed since the cut was built. Open the project again, then write the brief."
 NEEDS = {"cut": ("takes",), "fill_screencasts": ("takes", "screencasts"),
          "plan_coverage": ("script", "screencasts"), "motion_graphics_brief": ("script",),
@@ -651,6 +652,12 @@ class Server:
             raise RpcError(NO_PROJECT, "no project open — call project.open first")
         return self._session
 
+    def _template(self):
+        return getattr(self._session, 'template', template.TUTORIAL)
+
+    def _has(self, kind):
+        return kind in self._template()['files']
+
     def _sequence(self):
         return getattr(self._session, 'sequence', MAIN)
 
@@ -670,15 +677,12 @@ class Server:
         return item['width'], item['height']
 
     def _is_tall(self):
-        return self._session is not None and self._stored_size() == sequences.TALL
+        return self._session is not None and self._has('talking_head') and self._stored_size() == sequences.TALL
 
     def _shorts_layout(self):
-        if self._session is None or self._sequence() == MAIN:
+        if not self._is_tall():
             return None
-        item = sequences.entry(self._session.project, self._sequence())
-        if (item['width'], item['height']) != sequences.TALL:
-            return None
-        return _saved_shorts_layout(item)
+        return _saved_shorts_layout(sequences.entry(self._session.project, self._sequence()))
 
     def _native_only(self):
         if self._session is None:
@@ -728,7 +732,7 @@ class Server:
         for item in sequences.load_sequences(session.project):
             entry = {"id": item["id"], "name": item["name"], "width": item.get("width", size[0]),
                      "height": item.get("height", size[1]), "captions": item["captions"]}
-            if (item.get("width"), item.get("height")) == sequences.TALL:
+            if self._has("talking_head") and (item.get("width"), item.get("height")) == sequences.TALL:
                 entry["shorts_layout"] = _saved_shorts_layout(item)
             listed.append(entry)
         return listed
@@ -1009,6 +1013,7 @@ class Server:
                 seed_media(project, list(entries.values()))
             load_initial_media(project)
             media_bin = load_bin(project)
+            loaded = template.load(project)
         except (ValueError, OSError) as exc:
             raise HistoryError(str(exc)) from exc
         save_history(project, history, history.revision, sequence)
@@ -1021,7 +1026,7 @@ class Server:
             model=p.get("model", self._model), use_llm=bool(p.get("use_llm", False)),
             use_mfa=bool(p.get("use_mfa", False)), overrides=p.get("overrides"),
             history=history, vocabulary=vocab, bin=media_bin, graphics_state=None, graphics_linked=None,
-            sequence=sequence)
+            sequence=sequence, template=loaded)
         self._last = self._source = None
         self._points = {}
         graphics_jobs.on_project_open(project, self._linked_adapter)
@@ -1122,7 +1127,7 @@ class Server:
                           sections=sections,
                           retain_orphaned_media=True, attempts=getattr(st, "attempts", []),
                           trim_context=getattr(st, "ctx", None), graphics=load_facts(s.project) if first else None,
-                          sequence=self._sequence(), frame_size=self._stored_size())
+                          sequence=self._sequence(), frame_size=self._stored_size(), template=s.template)
         state = self._replay_history(history, SimpleNamespace(base=base, ctx=ctx))
         applied = {entry['id'] for entry in state.log if entry['status'] == 'applied'}
         reserved = [source for op in history.active if op.get('id') in applied
@@ -1574,7 +1579,7 @@ class Server:
 
     def _track_layout(self, last):
         from .tracks import default_layout
-        return getattr(last, 'layout', None) or default_layout(last.segments, getattr(last, 'overlays', ()), last.assets, TIMEBASE)
+        return getattr(last, 'layout', None) or default_layout(last.segments, getattr(last, 'overlays', ()), last.assets, TIMEBASE, self._template())
 
     def _tall_facts(self, last, layout=None):
         project = self._session.project
@@ -1640,7 +1645,7 @@ class Server:
 
     def m_screen_text_save(self, p):
         last, session = self._need_last(), self._need_session()
-        asset = next((e.asset for e in getattr(last, 'media', {}).values() if e.role == 'screencast' and e.asset.id == p.get('asset_id')), None)
+        asset = next((e.asset for e in getattr(last, 'media', {}).values() if e.role in ('screencast', 'video') and e.asset.id == p.get('asset_id')), None)
         if asset is None or p.get('source_sha256') != asset.sha256:
             raise RpcError(INVALID_PARAMS, 'The screencast changed. Export again to check it.')
         try:
@@ -2009,7 +2014,7 @@ class Server:
         child._session = SimpleNamespace(
             project=session.project, script=session.script, inputs=tuple(session.inputs), model=session.model,
             vocabulary=session.vocabulary, sequence=sequence, history=load_history(session.project, sequence),
-            bin=deepcopy(session.bin), graphics_state=None, graphics_linked=None)
+            bin=deepcopy(session.bin), graphics_state=None, graphics_linked=None, template=session.template)
         child._source = deepcopy(self._source)
         return child
 
@@ -2277,7 +2282,7 @@ class Server:
                                                'Put the old file back, or save the new recording under a new name and add that.')
             visible = {key: entry for key, entry in self._visible_media().items() if key not in replaced}
             entries = [entry if entry.id in replaced else session.bin.entries.get(entry.id, entry)
-                       for entry in register_media(paths, role, visible, TIMEBASE, session.inputs)]
+                       for entry in register_media(paths, role, visible, TIMEBASE, session.inputs, session.template)]
             _validate_membership(entries, visible)
         except (ValueError, OSError) as exc:
             raise RpcError(INVALID_PARAMS, str(exc)) from exc
@@ -3751,7 +3756,7 @@ class Server:
                          if inner['kind'] == 'timeline_edit' else {**inner, 'separate_layers': True}
                          if inner['kind'] in OVERLAY_KINDS else inner
                          for inner in op['ops']]
-        if talking_head_track_sources(op) and not s.inputs:
+        if self._has('talking_head') and talking_head_track_sources(op) and not s.inputs:
             raise RpcError(INVALID_EDIT, 'V1 and A1 are kept for the talking-head takes. Choose another track.')
         if op.get('kind') == 'insert' and not self._has_takes():
             raise RpcError(INVALID_EDIT, 'V1 and A1 are kept for the talking-head takes. Add takes before inserting clips.')
@@ -4187,7 +4192,7 @@ class Server:
         out_xml, out_otio = p.get("out_xml"), p.get("out_otio")
         if not (last.segments and self._has_takes()) and (out_otio or out_xml and not (
                 getattr(last, 'overlays', ()) or (getattr(last, 'layout', None) or {}).get('clips'))):
-            raise RpcError(INVALID_PARAMS, REASONS["takes"])
+            raise RpcError(INVALID_PARAMS, REASONS["takes" if self._has("talking_head") else "clips"])
         if out_otio and (reason := self._export_refusals(last).get('otio')):
             raise RpcError(INVALID_PARAMS, reason)
         style = _subtitle_style(p.get("subtitles"))
@@ -4218,7 +4223,7 @@ class Server:
             raise RpcError(INVALID_PARAMS, "The finishing kit has the same name as this export’s finishing.json or redactions.json. "
                                            "Rename the kit or export under another name.")
         try:
-            kit, skipped = load_kit(p["finishing_kit"]) if track_xml and p.get("finishing_kit") and not self._is_tall() else (None, {})
+            kit, skipped = load_kit(p["finishing_kit"]) if track_xml and p.get("finishing_kit") and self._has('talking_head') and not self._is_tall() else (None, {})
         except ValueError as e:
             raise RpcError(INVALID_PARAMS, str(e)) from e
         res = {}
@@ -4288,7 +4293,7 @@ class Server:
                 look=look, kit=kit, kit_path=p['finishing_kit'] if kit else None, skipped=skipped,
                 graphics_modes=graphics_modes(self._session.project, last.assets) if self._session else {},
                 intro_assets=frozenset(e.asset.id for e in getattr(last, 'media', {}).values() if e.role == 'intro'),
-                caption_srt=p.get('caption_srt') or None)
+                caption_srt=p.get('caption_srt') or None, talking_head=self._has('talking_head'))
             try:
                 cards = write_tracks(self._track_layout(last), last.segments, last.assets, out_xml,
                                      p.get('effect_media', []), self._cancel, log=self._progress, nests=nests,

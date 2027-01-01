@@ -254,6 +254,12 @@ JOBS = (
     'Run button. Then end your answer in one short sentence. Build cut, the AI edit and Plan Coverage cannot be '
     'offered; tell the user where to start them. When a later message tells you how a job '
     'ended, report it; do not start more work unless the user asks.')
+NO_TAKES = (
+    'This project has no talking head, narration, script, transcript or sections. What follows replaces every rule above '
+    'about them. V1 and A1 are ordinary tracks here: place, move, trim, speed up and delete clips on them as on any other '
+    'track. Deleting a clip, or a stretch of one, always leaves a hole and moves nothing; close_gap closes a hole. Any '
+    'track can be moved or deleted. The media tool knows two roles here, video and audio. A placed video plays its sound. '
+    'Add zooms and highlights with effect steps. The only job you can offer is exporting the Premiere XML.')
 INSTRUCTIONS = (
     'You help with the project that is open in The Gray Cut, a video editor. You answer questions about it, '
     'and you change its timeline with the edit tool when the newest message from the user asks for a change. '
@@ -1565,6 +1571,8 @@ def _script(turn, last, arguments):
             raise ValueError('Unknown section. Use an id from the script tool.')
         return [sentence(span_id, section.span_texts.get(span_id, '')) for span_id in section.span_ids]
     script = turn.session.script
+    if not turn.server._has('script'):
+        return ['This project has no script.']
     name = data['filename'] if data else Path(script).name if script else 'made from the takes'
     if not sections:
         return [f'Script: {name}. It has no sections.', *(sentence(span.span_id, span.text) for span in last.st.spans)]
@@ -1575,8 +1583,9 @@ def _script(turn, last, arguments):
 
 def _media(turn, last, arguments):
     role = _string(arguments, 'role')
-    if role is not None and role not in MEDIA_ROLES:
-        raise ValueError('role is one of ' + ', '.join(MEDIA_ROLES))
+    roles = [kind for kind in (*MEDIA_ROLES, 'video') if turn.server._has('talking_head' if kind == 'take' else kind)]
+    if role is not None and role not in roles:
+        raise ValueError('role is one of ' + ', '.join(roles))
     used = {}
     for clip in turn.server._track_layout(last)['clips']:
         used.setdefault(clip['asset_id'], set()).add(clip.get('link_id') or clip['id'])
@@ -3324,9 +3333,14 @@ def _job_ids(value, known, limit, name):
             raise ValueError(f'Unknown id {item}. Use ids from the {tool} tool.')
 
 
+def _features(server):
+    return getattr(server, '_features', ()) if server._has('motion_graphics') else ()
+
+
 def _kinds(server):
-    features = getattr(server, '_features', ())
-    return tuple(kind for kind in JOB_KINDS if kind not in GRAPHICS_RUNS or kind in features)
+    features = _features(server)
+    return tuple(kind for kind in JOB_KINDS if (kind in features if kind in GRAPHICS_RUNS
+                                                else kind == 'export_xml' or server._has('talking_head')))
 
 
 def _offer(turn, last, arguments):
@@ -3675,6 +3689,10 @@ TOOLS = {spec['name']: (spec, handler, words) for spec, handler, words in [
 ]}
 def _offer_spec(server):
     kinds = _kinds(server)
+    if not server._has('talking_head'):
+        return _tool('offer_job', 'Offer the user the Premiere XML export into the export folder (export_xml), which they start '
+                     'with a Run button. It runs nothing. After this call every tool answers "Finish your answer now."',
+                     {'kind': {'type': 'string', 'enum': list(kinds)}}, ['kind'])
     runs = [text for kind, text in ((RENDER_JOB, 'render_graphics (scene_id for one scene, none for all)'),
                                     (GENERATE_JOB, 'generate_graphics (no inputs)')) if kind in kinds]
     if not runs:
@@ -3690,20 +3708,21 @@ def _offer_spec(server):
 
 
 def offered_tools(server):
-    features = getattr(server, '_features', ())
+    features = _features(server)
     scenes = 'graphics_jobs' in features and GENERATE_JOB in _kinds(server)
     return [_offer_spec(server) if name == 'offer_job' else spec
             for name, (spec, _, _) in TOOLS.items() if (name not in GRAPHICS_TOOLS or 'graphics_jobs' in features)
-            and (name not in SCENE_TOOLS or scenes)]
+            and (name not in SCENE_TOOLS or scenes) and (name != 'set_lexicon' or server._has('talking_head'))]
 
 
 def instructions(server):
-    features, kinds = getattr(server, '_features', ()), _kinds(server)
+    features, kinds = _features(server), _kinds(server)
     return ' '.join([INSTRUCTIONS, *([GRAPHICS] if 'graphics_jobs' in features else []),
                      *([RENDER_GRAPHICS] if RENDER_JOB in kinds else []),
                      *([GENERATE_GRAPHICS] if GENERATE_JOB in kinds else []),
                      *([SCENES] if 'graphics_jobs' in features and GENERATE_JOB in kinds else []),
-                     *([START_RULE] if set(GRAPHICS_RUNS) & set(kinds) else [])])
+                     *([START_RULE] if set(GRAPHICS_RUNS) & set(kinds) else []),
+                     *([] if server._has('talking_head') else [NO_TAKES])])
 
 
 class Turn:

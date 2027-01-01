@@ -17,13 +17,14 @@ from .cancel import Cancelled, CancelToken
 from .models import Asset, EditSegment
 from .sequences import EDITS, EDITS_LOCK, MAIN, sequence_path
 from .store import atomic_write
+from .template import FILE_KINDS, TUTORIAL
 from .timeutil import frames, snap
 
 if TYPE_CHECKING:
     from .edits import EditContext, ReplayState
 
 
-MEDIA_ROLES = {'intro', 'screencast', 'motion_graphics', 'audio'}
+MEDIA_ROLES = FILE_KINDS - {'talking_head', 'script'}
 # Projects from older versions saved only the text of a failure.
 OLD_KEY_ERRORS = {'no API key for transcription engine': asr.MISSING_KEY,
                   'ElevenLabs rejected the API key': asr.AUTH_REJECTED}
@@ -361,12 +362,13 @@ def visible_media(media: dict, media_bin: Bin) -> dict:
 
 
 def register_media(paths: list[str], role: str | None, existing: dict[str, MediaEntry], timebase: int,
-                   takes: list[str] = ()) -> list[MediaEntry]:
-    if role is not None and role not in MEDIA_ROLES:
+                   takes: list[str] = (), template: dict = TUTORIAL) -> list[MediaEntry]:
+    if role is not None and role not in MEDIA_ROLES & set(template['files']):
         raise ValueError('Media role must be intro, screencast, or motion_graphics')
     takes = {Path(take).expanduser().resolve() for take in takes}
     if names := [Path(path).name for path in paths if Path(path).expanduser().resolve() in takes]:
         raise ValueError(f"These are this project's talking-head takes and cannot be added as media: {', '.join(names)}")
+    plain = 'screencast' if 'screencast' in template['files'] else 'video'
     seen = {str(Path(entry.asset.path).resolve()) for entry in existing.values()}
     entries = []
     intro_occupied = any(entry.role == 'intro' for entry in existing.values())
@@ -376,7 +378,7 @@ def register_media(paths: list[str], role: str | None, existing: dict[str, Media
             continue
         audio_file = role == 'audio' or role is None and Path(canonical).suffix.lower() in {'.wav', '.aif', '.aiff', '.mp3', '.m4a', '.aac', '.flac', '.ogg'}
         asset = ingest.external_asset(canonical, timebase, allow_audio=True) if audio_file else ingest.external_asset(canonical, timebase)
-        requested = ('audio' if asset.width == 0 else role) or ('intro' if 'intro' in Path(canonical).name.lower() else 'screencast')
+        requested = ('audio' if asset.width == 0 else role) or ('intro' if 'intro' in template['files'] and 'intro' in Path(canonical).name.lower() else plain)
         assigned = 'screencast' if requested == 'intro' and intro_occupied else requested
         entry = decode_entry(asdict(MediaEntry(asset.id, assigned, replace(asset))))
         entries.append(entry)

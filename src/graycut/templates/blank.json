@@ -1,0 +1,12 @@
+{
+  "version": 1,
+  "name": "Blank",
+  "description": "An empty timeline. Add any clips, edit them and export.",
+  "files": ["video", "audio"],
+  "tracks": [
+    {"id": "v1", "kind": "video", "name": "Video 1"},
+    {"id": "v2", "kind": "video", "name": "Video 2"},
+    {"id": "a1", "kind": "audio", "name": "Audio 1"},
+    {"id": "a2", "kind": "audio", "name": "Audio 2"}
+  ]
+}

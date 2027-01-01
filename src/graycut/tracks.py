@@ -16,9 +16,10 @@ def label(tracks, item):
     return f"{item['kind'][0].upper()}{peers.index(item['id'])+1} {item['name']}"
 
 
-def default_layout(segments, overlays, assets, timebase=30):
-    tracks = [{**track(t['id'], t['kind'], t['name'], t['id'] in ('v1', 'a1')), 'gain_db': float(t.get('gain_db', 0))}
-              for t in TUTORIAL['tracks']]
+def default_layout(segments, overlays, assets, timebase=30, template=TUTORIAL):
+    has_takes = 'talking_head' in template['files']
+    tracks = [{**track(t['id'], t['kind'], t['name'], has_takes and t['id'] in ('v1', 'a1')), 'gain_db': float(t.get('gain_db', 0))}
+              for t in template['tracks']]
     from .render import audio_fades
     from .broll_timeline import graphics_audio_allowed
     fades = {s.seg_id: value for s, value in zip(segments, audio_fades(segments, timebase))}
