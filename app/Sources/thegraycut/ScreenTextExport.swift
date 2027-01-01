@@ -17,8 +17,9 @@ struct ScreenTextState: Decodable {
 
 extension AppModel {
     func checkScreenText(using engine: EngineClient) async throws {
+        let files = has("screencast") ? "screencasts" : "videos"
         do {
-            exportPhaseText = "Checking screencasts for private text…"
+            exportPhaseText = "Checking \(files) for private text…"
             let sources = try await engine.call("screen_text.sources", as: ScreenTextState.self).sources
             let total = sources.reduce(0) { $0 + $1.seconds }
             var done = 0.0
@@ -35,7 +36,7 @@ extension AppModel {
             exportNote = state.note
             await fetchReview()
         } catch let error where self.engine === engine && !(error is CancellationError) {
-            exportWarnings.append("The screencasts were not checked for private text.")
+            exportWarnings.append("The \(files) were not checked for private text.")
         }
         if exportCancelRequested { throw CancellationError() }
     }

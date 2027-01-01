@@ -34,6 +34,15 @@ struct ProjectMeta: Codable {
     var openSequences: OpenSequences? = nil
 }
 
+struct ProjectTemplate: Decodable {
+    var name: String?, description: String?
+    var files: Set<String> = []
+
+    static func read(_ url: URL) -> ProjectTemplate? {
+        try? JSONDecoder().decode(ProjectTemplate.self, from: Data(contentsOf: url))
+    }
+}
+
 struct ProjectBundle {
     static let ext = "thegraycut"
 
@@ -44,6 +53,10 @@ struct ProjectBundle {
     var metaPath: URL { dir.appendingPathComponent("project.json") }
     var settingsPath: URL { dir.appendingPathComponent("settings.json") }   // engine tuning overrides
     var exportsDir: URL { dir.appendingPathComponent("exports") }
+    var templatePath: URL { dir.appendingPathComponent("template.json") }
+    var template: ProjectTemplate? {
+        FileManager.default.fileExists(atPath: templatePath.path) ? ProjectTemplate.read(templatePath) ?? ProjectTemplate() : nil
+    }
 
     static func create(at dir: URL, scriptSource: URL?, inputs: [URL],
                        vocabulary: String = "") throws -> (ProjectBundle, ProjectMeta) {

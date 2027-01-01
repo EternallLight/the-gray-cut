@@ -81,7 +81,7 @@ func clipColor(_ confidence: Double) -> Color {
 }
 
 enum ClipType: String {
-    case talkingHead, intro, graphics = "motion_graphics", screencast, audio
+    case talkingHead, intro, graphics = "motion_graphics", screencast, video, audio
 
     init(mediaRole: String?) {
         self = mediaRole.flatMap(ClipType.init(rawValue:)) ?? .talkingHead
@@ -101,7 +101,7 @@ enum ClipType: String {
         case .talkingHead: GC.talkingHead
         case .intro: GC.intro
         case .graphics: GC.graphics
-        case .screencast: GC.screencast
+        case .screencast, .video: GC.screencast
         case .audio: GC.audio
         }
     }

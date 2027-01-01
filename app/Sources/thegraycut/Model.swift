@@ -486,6 +486,7 @@ final class AppModel: ObservableObject {
     var showInFinder: @MainActor (URL) -> Void = { NSWorkspace.shared.activateFileViewerSelecting([$0]) }
     private var bundle: ProjectBundle?
     private var meta: ProjectMeta?
+    @Published var template: ProjectTemplate?
 
     var greenScreenBackground: String? { meta?.greenScreenBackground }
 
@@ -522,8 +523,10 @@ final class AppModel: ObservableObject {
         }
     }
 
+    func has(_ files: String) -> Bool { template?.files.contains(files) ?? (files != "video") }
+
     var plannable: Bool {
-        scriptURL != nil || !screencastURLs.isEmpty || !motionGraphicsURLs.isEmpty || introURL != nil
+        template != nil || scriptURL != nil || !screencastURLs.isEmpty || !motionGraphicsURLs.isEmpty || introURL != nil
             || !(meta?.initialScreencastPaths ?? []).isEmpty || !(meta?.initialMotionGraphicsPaths ?? []).isEmpty || meta?.initialIntroPath != nil
     }
     var canRun: Bool { bundle != nil && (!inputURLs.isEmpty || plannable) && !aiContextImporting && !importingDictionary }
@@ -785,7 +788,7 @@ final class AppModel: ObservableObject {
         aiBusy = false; isExporting = false
         chooseTimelineTool(.selection)
         engine = nil; player = nil
-        bundle = nil; meta = nil
+        bundle = nil; meta = nil; template = nil
         newProjectMedia = NewProjectMedia(); newProjectInfo = [:]; scriptFreeSetup = false; retellMode = false
         screencastURLs = []; motionGraphicsURLs = []; introURL = nil; setupDragURLs = []
         scriptURL = nil; inputURLs = []; vocabularyText = ""; vocabularyDraft = ""; dictionaryEditing = false; projectName = ""
@@ -818,7 +821,7 @@ final class AppModel: ObservableObject {
         clipboardWriteTask = nil
         dictionaryImportID = UUID()
         dictionaryImports = 0
-        bundle = b; meta = m; projectName = b.name
+        bundle = b; meta = m; template = b.template; projectName = b.name
         vocabularyText = m.vocabulary ?? ""
         vocabularyDraft = ""
         aiEditMode = m.aiEdit ?? false
@@ -893,6 +896,7 @@ final class AppModel: ObservableObject {
             errorMessage = "Add a script, takes, or screencasts, then create or open a project."
             return false
         }
+        template = bundle.template
         if retellRun.needsAI, AppSettings.shared.aiModel.isEmpty {
             errorMessage = "Choose an AI model in Settings. It sorts your retold takes under the script’s headings."
             errorStep = .chooseModel
@@ -3164,7 +3168,7 @@ final class AppModel: ObservableObject {
         exportTitle = "Exporting \(jobs[0].1.lastPathComponent)…"
         showExportModal = true
         let settingsSave = brollSettingsSave
-        let prepareInsets = (includeTalkingHead || timeline?.tall != nil) && jobs.contains { $0.0.isXML || $0.0 == .mp4 }
+        let prepareInsets = has("talking_head") && (includeTalkingHead || timeline?.tall != nil) && jobs.contains { $0.0.isXML || $0.0 == .mp4 }
         Task {
             var wrote: [URL] = []
             var notExported: [ExportKind: String] = [:]

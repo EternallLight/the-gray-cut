@@ -408,6 +408,7 @@ extension AppModel {
     static let chatExamples = ["What is on the timeline at the playhead?",
                                "Where in the screencasts is there footage with nobody talking?",
                                "At the playhead, use the screencast instead of the graphic."]
+    static let plainChatExamples = [chatExamples[0], "Close every gap on V1.", "Make the clip at the playhead twice as fast."]
 
     static let chatReferenceLimit = 20
     static let chatReferenceLimitNote = "A chat message holds at most 20 references"
@@ -1205,10 +1206,11 @@ struct ChatPanel: View {
 
     private var empty: some View {
         VStack(alignment: .leading, spacing: 12) {
-            Text("Ask about the timeline, the transcripts, the script and the footage, or ask for a change to the timeline. Every change is one Undo.")
+            let footage = model.has("talking_head") ? "the timeline, the transcripts, the script and the footage" : "the timeline and the media"
+            Text("Ask about \(footage), or ask for a change to the timeline. Every change is one Undo.")
                 .font(.system(size: 13)).foregroundColor(GC.muted).fixedSize(horizontal: false, vertical: true)
             VStack(alignment: .leading, spacing: 6) {
-                ForEach(AppModel.chatExamples, id: \.self) { question in
+                ForEach(model.has("talking_head") ? AppModel.chatExamples : AppModel.plainChatExamples, id: \.self) { question in
                     Button { model.sendChat([["text": question]]) } label: {
                         Text(question).multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: true)
                     }

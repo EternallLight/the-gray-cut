@@ -33,7 +33,7 @@ struct CaptionsControl: View {
     @EnvironmentObject var model: AppModel
 
     var body: some View {
-        if model.timeline != nil {
+        if model.timeline != nil, model.has("talking_head") {
             let on = model.captionSetting?.on ?? false
             let style = model.captionSetting?.style ?? "default"
             let current = model.timeline?.captions?.look.id ?? (style == "default" ? model.defaultCaptionLook : style)
