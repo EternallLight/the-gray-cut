@@ -29,7 +29,8 @@ installed and signed in.
 
 The app creates a folder named `<your project> Graphics` next to your project, installs
 its packages, downloads the browser that draws the scenes, and links the folder. It takes
-a few minutes and about 800 MB. Each video gets its own folder.
+a few minutes and about 800 MB. Each video gets its own folder. Remotion cannot open names
+with `!`, `?` or `:`, so these become `_`.
 
 If a step fails, the card says why, and you can press the button again. The app never
 changes a folder that already exists. If one is in the way, rename it or move it.
