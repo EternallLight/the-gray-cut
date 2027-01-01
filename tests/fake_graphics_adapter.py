@@ -26,6 +26,9 @@ class Adapter:
             return Active('none', None)
         return Active('this' if slug == self.folder.name else 'other', slug)
 
+    def looks(self):
+        return {}
+
     def prepare_render(self, uses_brief):
         if self.config.get('refuse'):
             raise Refused(self.config['refuse'])

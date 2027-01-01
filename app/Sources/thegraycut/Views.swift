@@ -36,6 +36,7 @@ struct RootView: View {
         .sheet(isPresented: $model.showRecovery) { RecoverySheet().environmentObject(model) }
         .sheet(isPresented: $model.showCoverageSheet) { CoverageSheet().environmentObject(model) }
         .sheet(isPresented: $model.showShortsSheet) { ShortsSheet(finder: model.shortsFinder, builder: model.shortsBuilder).environmentObject(model) }
+        .sheet(isPresented: $model.showNewSequence) { NewSequenceSheet(name: model.newSequenceName).environmentObject(model) }
         .sheet(item: $model.feedbackDraft) { FeedbackSheet(draft: $0).environmentObject(model) }
         .sheet(item: $model.runReview) { AIRunReviewSheet(details: $0).environmentObject(model) }
         .sheet(item: $model.sourcePreview) { SourcePreviewSheet(preview: $0) }
@@ -2543,7 +2544,7 @@ private struct DividedLayout: _VariadicView_MultiViewRoot {
 
 // every kind review.assemble emits, decisions first, confirm-the-trim kinds after —
 // a kind missing here would be counted in the badge but invisible in the panel
-let reviewKindOrder = ["private-text", "low-confidence", "uncovered", "pacing-suggestion",
+let reviewKindOrder = ["private-text", "low-confidence", "uncovered", "extra-line", "pacing-suggestion",
                        "bridged-gap", "possible-repeat", "possible-retake",
                        "qa-missing", "qa-repeat", "qa-silence", "qa-stale",
                        "rescued-paraphrase", "ad-lib", "trimmed-restart", "retake-trimmed",
@@ -2557,6 +2558,7 @@ func reviewKindLabel(_ k: String) -> String {
     case "low-confidence": return "Low confidence"
     case "ad-lib": return "Ad-libs (kept & marked)"
     case "uncovered": return "Uncovered sentences"
+    case "extra-line": return "Left out: not in the script"
     case "pacing-suggestion": return "Pacing suggestions (optional drops)"
     case "bridged-gap": return "Bridged sentences (verify by ear)"
     case "possible-repeat": return "Possible repeats (verify)"
@@ -2629,10 +2631,21 @@ struct ReviewPanel: View {
                 .labelsHidden().toggleStyle(.checkbox)
             VStack(alignment: .leading, spacing: 2) {
                 Text(item.text.isEmpty ? item.detail : item.text)
-                    .font(.system(size: 15)).lineLimit(item.kind == "left-out" ? nil : 2)
+                    .font(.system(size: 15)).lineLimit(["left-out", "extra-line"].contains(item.kind) ? nil : 2)
                     .foregroundColor(item.reviewed ? GC.muted : GC.text)
                     .strikethrough(item.reviewed)
                 Text(item.detail).font(.system(size: 12)).foregroundColor(GC.muted).lineLimit(2)
+                if item.kind == "extra-line" {
+                    HStack(spacing: 6) {
+                        Button("Hear") { model.hear(item) }
+                            .help("Play this line from the recording")
+                        if item.canPutBack == true {
+                            Button("Put back") { model.putBack(item) }
+                                .help("Add this line to the cut, next to the closest clip from the same take (⌘Z undoes)")
+                        }
+                    }
+                    .buttonStyle(.bordered).controlSize(.small).padding(.top, 2)
+                }
             }
             if item.kind == "pacing-suggestion", let sid = item.spanId, !item.reviewed {
                 Button("Drop") { model.dropSpan(sid) }

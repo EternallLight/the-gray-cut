@@ -141,9 +141,12 @@ struct GraphicsBar: View {
     }
 }
 
+let graphicsLookNote = "Finished graphics keep their look until you render them again."
+
 struct GraphicsIdleCard: View {
     @EnvironmentObject var model: AppModel
     let rows: [GraphicsListRow]
+    let state: GraphicsState?
 
     var body: some View {
         let card = graphicsCardModel(rows: rows, generateBlocker: model.generateBlocker,
@@ -168,8 +171,50 @@ struct GraphicsIdleCard: View {
             .help(card.blocker ?? (generate ? "Write the brief, build the missing scenes and place drafts on the timeline"
                                             : "Render every changed or missing scene and place the graphics"))
             Text(card.caption).font(.system(size: 11)).foregroundColor(GC.muted).fixedSize(horizontal: false, vertical: true)
+            if let looks = state?.looks, let look = state?.look {
+                Picker("Look", selection: Binding(get: { look }, set: { model.pickGraphicsLook($0) })) {
+                    ForEach(looks, id: \.self) { Text($0.replacingOccurrences(of: "-", with: " ").capitalized).tag($0) }
+                }
+                .font(.system(size: 11.5, weight: .medium)).controlSize(.small).padding(.top, 2)
+                .disabled(model.graphicsSetupBlocker != nil).help(model.graphicsSetupBlocker ?? "The colors, fonts, background and motion of this video's graphics")
+                Text(graphicsLookNote)
+                    .font(.system(size: 11)).foregroundColor(GC.muted).fixedSize(horizontal: false, vertical: true)
+            }
         }
         .graphicsCardStyle()
+    }
+}
+
+struct GraphicsSetupCard: View {
+    @EnvironmentObject var model: AppModel
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Text("No Remotion project yet").font(.system(size: 12.5, weight: .semibold)).foregroundColor(GC.text)
+            note("Motion graphics are made in a Remotion project. This creates one next to your project. It takes a few minutes and about 800 MB.")
+            Button { model.startGraphicsSetup() } label: {
+                Text("Set Up Motion Graphics").lineLimit(1).frame(maxWidth: .infinity)
+            }
+            .buttonStyle(GCButtonStyle(variant: .primary))
+            .disabled(model.graphicsSetupBlocker != nil)
+            .help(model.graphicsSetupBlocker ?? "Copy the starter, install its packages and link it to this project")
+            if let operation = model.graphicsOperation {
+                HStack(alignment: .top, spacing: 6) {
+                    ProgressView().controlSize(.mini)
+                    note(operation.line ?? "Starting…")
+                }
+            }
+            if let error = model.graphicsSetupError { note(error, GC.warn).textSelection(.enabled) }
+            note("Remotion is free for individuals, non-profits and companies of up to three people. Bigger companies need a paid license.")
+            Link("Remotion license", destination: URL(string: "https://www.remotion.dev/docs/license")!)
+                .font(.system(size: 11.5, weight: .medium)).foregroundColor(GC.accentText)
+            note("Already have one? Choose its video folder above.")
+        }
+        .graphicsCardStyle()
+    }
+
+    private func note(_ text: String, _ color: Color = GC.muted) -> some View {
+        Text(text).font(.system(size: 11)).foregroundColor(color).fixedSize(horizontal: false, vertical: true)
     }
 }
 

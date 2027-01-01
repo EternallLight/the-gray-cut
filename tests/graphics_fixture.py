@@ -256,7 +256,7 @@ class Checkout:
             path.parent.mkdir(parents=True, exist_ok=True)
             path.write_text(text)
             path.chmod(0o755)
-        self.env = {**os.environ, 'PATH': f"{self.base / 'bin'}:/usr/bin:/bin", 'FAKE_CALLS': str(self.calls)}
+        self.env = {**os.environ, 'PATH': f"{self.base / 'bin'}:/usr/bin:/bin", 'SHELL': '/usr/bin/false', 'FAKE_CALLS': str(self.calls)}
         self.env.pop('GRAYCUT_GRAPHICS_SCALE', None)
         self.env.pop('GRAYCUT_GRAPHICS_ADAPTER', None)
 

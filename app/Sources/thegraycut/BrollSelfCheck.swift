@@ -2008,7 +2008,7 @@ private func checkBrollReviewFixes(root: URL, reply: Data) async throws {
     let retryHost = BrollNativeFixture(MediaBinView().environmentObject(retry), width: 250, height: 900)
     try await Task.sleep(nanoseconds: 100_000_000)
     let binLabels = retryHost.texts()
-    if !["Add", "Motion graphics actions", "Generate Motion Graphics"].allSatisfy(binLabels.contains) { failures.append("media bin lost a button label: \(binLabels)") }
+    if !["Add", "Motion graphics actions", "Set Up Motion Graphics"].allSatisfy(binLabels.contains) { failures.append("media bin lost a button label: \(binLabels)") }
     retry.brollBusy = true
     try await Task.sleep(nanoseconds: 50_000_000)
     if retryHost.press("Retry failed.mp4") { failures.append("Retry active during fill") }

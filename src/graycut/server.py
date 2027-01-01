@@ -34,6 +34,7 @@ from types import SimpleNamespace
 
 from . import asr, captions, credentials, graphics_jobs, graphics_scenes, graphics_state, ingest, pacing, rescue, review, sequences
 from .asr import DEFAULT_ENGINE, LOCAL_ENGINE, TURBO, EngineFailure
+from .autoscript import extra_line_notes
 from .broll_media import Bin, MediaEntry, _validate_membership, change_bin, load_bin, register_media, source_problem, visible_media
 from .broll_sections import (associate_source_words, intro_operation, parse_sections, script_words, section_runs, section_slots, sections_text,
                              whole_sequence_section)
@@ -42,8 +43,8 @@ from .broll_inset import XML_INSET_WARNINGS, InsetError, analyze_source, inset_a
 from .broll_timeline import OVERLAY_KINDS, props
 from .cancel import CancelToken, Cancelled
 from .motion_graphics import load_facts
-from .edits import (EditContext, EditHistory, HistoryError, ReplayState, check_script_corrections, load_history, replay_edits,
-                    replay_media, save_history, sequence_start_op, stamp_take, validate_group)
+from .edits import (EditContext, EditHistory, HistoryError, ReplayState, check_script_corrections, extra_line_op,
+                    load_history, replay_edits, replay_media, save_history, sequence_start_op, stamp_take, validate_group)
 from .export_otio import write_otio
 from .export_safety import validate_export_paths
 from .export_srt import (SubtitleStyle, chapter_starts, srt_text, write_chapters, write_transcript_srt, write_transcript_txt,
@@ -393,7 +394,7 @@ def _log_fields(op):
 class Server:
     _checkpoint_kinds = {'adjust', 'restore_pause', 'split', 'merge', 'delete', 'drop_span', 'mark',
                          'timeline_edit', 'group', 'broll_replace', 'screencast_update', 'media_add', 'media_remove', 'intro_place',
-                         'snapshot', 'correct', 'unkeep', 'sequence_start', *OVERLAY_KINDS}
+                         'snapshot', 'correct', 'unkeep', 'sequence_start', 'put_back', *OVERLAY_KINDS}
 
     def __init__(self, out, model: str = TURBO, engine: str = DEFAULT_ENGINE):
         self._out = out                       # the real stdout; the protocol wire
@@ -429,6 +430,7 @@ class Server:
         self._graphics_state = graphics_state.Refresher(self)
         self._preview = None
         self._migration = None
+        self._setup = None
         self._builds = {}
         # method name -> (handler, is_async); handlers take a params dict
         self._methods = {
@@ -473,6 +475,8 @@ class Server:
             "graphics.preview.start": (self.m_graphics_preview_start, False),
             "graphics.preview.stop": (self.m_graphics_preview_stop, False),
             "graphics.migrate": (self.m_graphics_migrate, False),
+            "graphics.setup": (self.m_graphics_setup, False),
+            "graphics.look": (self.m_graphics_look, False),
             "graphics.jobs": (self.m_graphics_jobs, False),
             "graphics.job.stop": (self.m_graphics_job_stop, False),
             "graphics.job.undo": (self.m_graphics_job_undo, False),
@@ -772,14 +776,17 @@ class Server:
         return name.strip()
 
     def m_sequences_create(self, p):
-        if p.get("shape") not in ("wide", "tall"):
+        shape, size = p.get("shape"), (p.get("width"), p.get("height"))
+        if shape not in ("wide", "tall", None):
             raise RpcError(INVALID_PARAMS, "shape must be wide or tall")
+        if shape is None and not sequences.size_allowed(*size):
+            raise RpcError(INVALID_PARAMS, sequences.SIZE_RULE)
         self._sequence_name_param(p.get("name"))
         self._refuse_while_job(self._SEQUENCE_SAFE_JOBS)
         last, session = self._need_last(), self._need_session()
-        if p["shape"] == "tall":
+        if shape == "tall":
             size = sequences.TALL
-        else:
+        elif shape == "wide":
             w, h = sequence_size(last.assets, self._size_media(last))
             size = (w, h) if w * 9 == h * 16 else (1920, 1080)
         op = sequence_start_op(ReplayState([], [], {}), last.ctx, last.assets, last.st.script_sha,
@@ -949,8 +956,7 @@ class Server:
                 "engine": engine,
                 "model": engine["model"],
                 "apiKeys": api_keys,
-                "tools": {"ffmpeg": shutil.which("ffmpeg"),
-                          "ffprobe": shutil.which("ffprobe")}}
+                "tools": {name: shutil.which(name) for name in ("ffmpeg", "ffprobe", "brew")}}
 
     def m_project_open(self, p):
         script, inputs = p.get("script") or None, p.get("inputs")
@@ -1020,6 +1026,7 @@ class Server:
         self._cancel_waveforms()
         self._cancel_chat()
         self._close_graphics()
+        self._stop_setup()
         self._session = SimpleNamespace(
             project=project, script=str(retold) if retell is not None and retold.exists() else script,
             guide=script, retell=retell, inputs=list(inputs),
@@ -1309,9 +1316,9 @@ class Server:
         return self.m_feedback_list({})
 
     def m_ai_providers(self, p):
-        from .ai_provider import detect
-        return {"providers": [detect(name, (p.get("executables") or {}).get(name))
-                              for name in ("claude", "codex")]}
+        from .ai_provider import detect, signed_in
+        found = [detect(name, (p.get("executables") or {}).get(name)) for name in ("claude", "codex")]
+        return {"providers": [{**provider, "signed_in": signed_in(provider)} for provider in found]}
 
     def m_ai_runs(self, p):
         history = self._need_session().history
@@ -2568,6 +2575,37 @@ class Server:
                          args=(adapter, lock, brief, self._notify, after, self._migration)).start()
         return {'started': True}
 
+    def m_graphics_setup(self, p):
+        self._first_only("The motion graphics setup")
+        from .graphics_run import Run
+        from .graphics_setup import set_up
+        project = Path(self._need_session().project)
+        if self._setup is not None and self._setup[1].is_alive():
+            raise RpcError(INVALID_PARAMS, "Motion graphics are already being set up.")
+        run = Run()
+        thread = threading.Thread(target=set_up, daemon=True, args=(project, self._linked_folder(), self._notify, run))
+        self._setup = (run, thread)
+        thread.start()
+        return {'started': True}
+
+    def m_graphics_look(self, p):
+        linked = self._linked_folder()
+        adapter = self._open_adapter(linked)
+        self._graphics_job_call(adapter.pick_look, p.get('name'))
+        (self._graphics_list(linked) or {}).update(adapter.looks())
+        self._graphics_state.request()
+        return {'look': p['name']}
+
+    def _stop_setup(self):
+        from .graphics_run import stop_group
+        if self._setup is None:
+            return
+        (run, thread), self._setup = self._setup, None
+        run.stopping = True
+        if run.proc is not None and run.proc.poll() is None:
+            stop_group(run.proc)
+        thread.join(10)
+
     def _graphics_job_call(self, call, *args):
         from .graphics_adapter import Refused
         try:
@@ -2857,7 +2895,8 @@ class Server:
         sections = self._effective_sections(data)
         op = dict(kind='screencast_update', run_id='preview', moves=moves, removals=removals,
                   report=report, effects=[], results=[], failed=[], elapsed_s=0)
-        layout, overlays = apply_update(last.layout, last.overlays, op, last.assets, TIMEBASE, last.media.values())
+        layout, overlays = apply_update(last.layout, last.overlays, op, last.assets, TIMEBASE, last.media.values(),
+                                        self._stored_size())
         targets, _, _ = self._emphasis_targets(sections, self._broll_slots(sections, data), layout, overlays,
                                              'section_ids', [s.id for s in sections])
         return dict(refusal=basis['refusal'], snapshot=basis['snapshot'], stale=len(stale),
@@ -2915,7 +2954,8 @@ class Server:
         update = dict(moves=moves, removals=removals, report=report)
         run_id = uuid.uuid4().hex
         op = dict(kind='screencast_update', run_id=run_id, **update, effects=[], results=[], failed=[], elapsed_s=0)
-        layout, overlays = apply_update(last.layout, last.overlays, op, last.assets, TIMEBASE, last.media.values())
+        layout, overlays = apply_update(last.layout, last.overlays, op, last.assets, TIMEBASE, last.media.values(),
+                                        self._stored_size())
         slots = self._broll_slots(effective, data)
         targets, neighbours, skipped = self._emphasis_targets(effective, slots, layout, overlays, field, selected)
         if targets:
@@ -3066,7 +3106,8 @@ class Server:
             estimates = {i: basis['estimates'][i] for i in maps}
         update = dict(moves=moves, removals=removals, report=report)
         op = dict(kind='screencast_update', run_id=keep_id, **update, effects=[], results=[], failed=[], elapsed_s=0)
-        layout, overlays = apply_update(last.layout, last.overlays, op, last.assets, TIMEBASE, last.media.values())
+        layout, overlays = apply_update(last.layout, last.overlays, op, last.assets, TIMEBASE, last.media.values(),
+                                        self._stored_size())
         views = screencast_clips(layout, overlays, last.media.values())
         weak = unedited & unedited_weak(session.project, session.history, views, moves, layout, self._sequence())
         script = md.encode('utf-8')
@@ -3169,7 +3210,7 @@ class Server:
         op.update(update, results=[dict(section_id=s.id, clip_ids=['overlay:'+c.clip_id for c in clips
             if c.owner_section_id == s.id], effect_count=0) for s in chosen], elapsed_s=picked['elapsed_s'])
         preview, _, preview_overlays = replay_update(last.layout, last.segments, last.overlays, op,
-                                                     last.assets, TIMEBASE, last.media.values())
+                                                     last.assets, TIMEBASE, last.media.values(), self._stored_size())
         result, warning = None, None
         if self._has_takes() and clips:
             targets = {s.id: [replace(c, clip_id='overlay:'+c.clip_id, owner_section_id=None, run_id=None)
@@ -3206,7 +3247,8 @@ class Server:
                 atomic_write(result_path(session.project, op['run_id']), op)
                 def commit():
                     run._guard()
-                    replay_update(last.layout, last.segments, last.overlays, op, last.assets, TIMEBASE, last.media.values())
+                    replay_update(last.layout, last.segments, last.overlays, op, last.assets, TIMEBASE, last.media.values(),
+                                  self._stored_size())
                     save_history(session.project, session.history.append(op), revision, self._sequence())
                 self._cancel.commit(commit)
                 result = dict(run_id=op['run_id'], results=op['results'], failed=[], report=report)
@@ -3410,7 +3452,7 @@ class Server:
         layout, overlays = last.layout, last.overlays
         if update:
             op = dict(kind='screencast_update', run_id='preview', **update, effects=[], results=[], failed=[], elapsed_s=0)
-            layout, overlays = apply_update(layout, overlays, op, last.assets, TIMEBASE, last.media.values())
+            layout, overlays = apply_update(layout, overlays, op, last.assets, TIMEBASE, last.media.values(), self._stored_size())
             if layout is not None:
                 from .tracks import project_layout
                 _, overlays = project_layout(layout, deepcopy(last.segments), overlays)
@@ -3721,7 +3763,8 @@ class Server:
                     raise ValueError('Copy clips from this project and source generation before pasting')
                 if type(snapshot.get('revision')) is not int or snapshot['revision'] < 0 or 'source_generation' not in snapshot:
                     raise ValueError('Invalid clipboard project metadata')
-                clips = validate_clipboard(snapshot, self._track_layout(last), last.assets, media=last.media.values())
+                clips = validate_clipboard(snapshot, self._track_layout(last), last.assets, media=last.media.values(),
+                                           frame_size=self._stored_size())
                 if any(c['kind'] == 'audio' and semantic_origin(c)['kind'] == 'segment'
                        and c['asset_id'] not in last.st.corrected for c in clips):
                     raise ValueError('Clipboard speech source has no transcript')
@@ -3731,6 +3774,11 @@ class Server:
             raise RpcError(INVALID_EDIT, "AI replacements must be committed through a validated AI run")
         if op.get("kind") == "sequence_start":
             raise RpcError(INVALID_EDIT, "An opening step is written only when a sequence is made.")
+        if op.get('kind') == 'put_back':
+            note = next((n for n in self._script_notes() if n.get('kind') == 'extra_line' and review.note_key(n) == op.get('key')), None)
+            if note is None:
+                raise RpcError(INVALID_EDIT, 'This line is not in the Review list any more.')
+            op = extra_line_op(note, last.ctx)
         if op.get('kind') in {'overlay_move', 'overlay_trim', 'overlay_speed'} and (getattr(last, 'layout', None) is not None or op.get('track_edit')):
             target_id = 'overlay:' + str(op.get('clip_id', ''))
             if any(c['id'] == target_id for c in self._track_layout(last)['clips']):
@@ -3797,6 +3845,8 @@ class Server:
         st = trial.log[-1]
         if st["status"] in ("rejected", "orphaned"):
             raise RpcError(INVALID_EDIT, st["note"] or f"{op['kind']} could not be applied")
+        if op['kind'] == 'put_back':
+            op['speed'] = next(s.timeline_speed for s in trial.segments if s.seg_id == f"back:{op['id']}")
         if op.get('kind') in OVERLAY_KINDS:
             duration = sum(snap(seg.source_in_s, seg.source_out_s, TIMEBASE)[1]
                            - snap(seg.source_in_s, seg.source_out_s, TIMEBASE)[0] for seg in last.segments)
@@ -4108,9 +4158,16 @@ class Server:
         script, project = self._session.script, self._session.project
         if not script:
             return derived_notes(project)
-        if self._sequence() == MAIN and Path(script) == Path(project) / RETOLD_MD:
-            return retold_notes(project, self._last.st.assets)
-        return []
+        if self._sequence() != MAIN:
+            return []
+        last = self._last
+        if Path(script) == Path(project) / RETOLD_MD:
+            return retold_notes(project, last.st.assets)
+        if not hasattr(last, "extra_lines"):
+            ctx = last.ctx
+            last.extra_lines = extra_line_notes(ctx.spoken_by_asset, last.st.assets, ctx.span_by_id.values(), ctx.tokens,
+                                                ctx.attempts, last.base)
+        return last.extra_lines
 
     def m_review_mark(self, p):
         self._need_session()
@@ -4457,6 +4514,7 @@ class Server:
         finally:
             self.m_shorts_fill_cancel({})
             self._close_graphics(graphics_jobs.QUIT, wait_s=10)
+            self._stop_setup()
             self._cancel_chat()
             if self._chat_worker is not None:
                 self._chat_worker.join(timeout=5)

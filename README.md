@@ -1,9 +1,11 @@
-<img src="assets/icon.png" width="96" alt="The Gray Cut icon">
-
 # The Gray Cut
 
-**An AI-powered video editor for Mac. It runs on the Claude Code or Codex subscription you
-already have.**
+<p align="center">
+  <img src="assets/hero.png" alt="Three chunky gray British Shorthair cats at a desk: one edits a video in The Gray Cut on a big monitor, one holds a strip of film, one naps under the lamp" width="100%">
+</p>
+
+**The free, open-source AI video editor for Mac. No new subscription: it runs on the Claude
+or Codex plan you already have.**
 
 > 🤖 **No AI API key needed.** The Gray Cut uses the `claude` or `codex` tool already signed
 > in on your Mac. AI work counts toward that plan's limits.
@@ -11,6 +13,8 @@ already have.**
 You read a script to the camera and flub some lines. The Gray Cut listens to every
 take, matches it to the script, keeps the good reads and removes the retakes and
 long pauses. You check the cut, fix what you want, and export it to Premiere.
+
+![The Gray Cut with a finished rough cut: the media list, the video preview, a timeline with screencast, talking-head and narration tracks, and the transcript](assets/screenshots/timeline.webp)
 
 I built it for my YouTube channel, [The Gray Cat](https://www.youtube.com/@thegraytcat),
 and I edit my own videos with it. It fits my workflow first, so expect rough edges.
@@ -26,11 +30,22 @@ and I edit my own videos with it. It fits my workflow first, so expect rough edg
 - **Gives you a timeline.** Trim, split, move and undo in the app.
 - **Exports** Premiere XML, DaVinci Resolve XML, MP4, OpenTimelineIO, subtitles and text.
 
-The [guide](docs/guide.md) explains each part in detail.
+The review queue lists what the app is not sure about, with the reason, so you can check it:
+
+![The review queue with one script line that has no good take and three trimmed restarts to confirm](assets/screenshots/review.webp)
+
+In the chat you ask for an edit in plain words. Here it put two screen recordings where the
+speaker talks about them:
+
+![The chat beside the timeline: one request, the steps the AI took, two added clips and an Undo button](assets/screenshots/chat.webp)
+
+The footage in these pictures is made up. The [guide](docs/guide.md) explains screencasts, the
+timeline, exports and more in detail.
 
 ## What you need
 
-- A Mac with Apple silicon and macOS 13 or newer
+- A Mac with Apple silicon and macOS 14 or newer
+- Footage in English: both transcription options, local and ElevenLabs, are set to English
 - [uv](https://docs.astral.sh/uv/), which installs Python and the packages
 - `ffmpeg`
 - Xcode command line tools
@@ -39,6 +54,12 @@ The [guide](docs/guide.md) explains each part in detail.
 
 You pick Claude or Codex in Settings. The basic cut from a script and local transcription
 work without either.
+
+## Download
+
+[Download The Gray Cut](https://github.com/EternallLight/the-gray-cut/releases/latest/download/The-Gray-Cut.dmg)
+and drag it into Applications. The download does not need `uv` or the Xcode tools. macOS
+blocks the first open, so [allow it once in System Settings](docs/install.md).
 
 ## Run it
 
@@ -71,8 +92,13 @@ The ElevenLabs key is stored in the macOS Keychain.
 
 ## What is not included
 
-**Align and Render Graphics** needs a Remotion project laid out like mine, and that
-project is not in this repo. The rest of the app works without it.
+My own motion graphics are not in this repo. You get a small starter instead: press
+**Set Up Motion Graphics** in the media bin. It has four simple scenes that you can change.
+See [motion graphics](docs/motion-graphics.md).
+
+The starter uses [Remotion](https://www.remotion.dev). Remotion is free for individuals,
+non-profits and companies of up to three people. Bigger companies need a
+[paid license](https://www.remotion.dev/docs/license). The rest of the app works without it.
 
 ## Tests
 

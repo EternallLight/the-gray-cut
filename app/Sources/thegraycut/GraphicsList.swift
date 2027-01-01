@@ -18,6 +18,8 @@ struct GraphicsListRow: Identifiable, Equatable {
 struct GraphicsOperation: Equatable {
     let kind: String
     var line: String?
+    var job: String { kind == "setup" ? "Motion graphics setup" : "Graphics records update" }
+    var blocker: String { kind == "setup" ? "Motion graphics are being set up." : "The graphics records are being updated." }
 }
 
 struct GraphicsNote: Equatable {
@@ -86,7 +88,7 @@ func graphicsUnbuiltBlocker(_ unbuilt: Int, of total: Int) -> String {
 extension AppModel {
     func graphicsRenderBlocker(only: String?, forced: Bool = false) -> String? {
         if let blocker = graphicsRunBlocker { return blocker }
-        if graphicsOperation != nil { return "The graphics records are being updated." }
+        if let graphicsOperation { return graphicsOperation.blocker }
         if forced { return nil }
         guard let state = liveGraphics.state else { return only == nil ? nil : "The graphics list is still loading." }
         if let problem = state.problems.first(where: { $0.blocking && !["old-plan-format", "listing"].contains($0.kind) }) {
@@ -212,13 +214,62 @@ extension AppModel {
         }
     }
 
+    func graphicsNeedsSetup(_ state: GraphicsState?) -> Bool {
+        guard hasProject else { return false }
+        guard let videoFolder else { return true }
+        return state?.problems.contains { $0.kind == "link" } == true && VideoFolder(url: videoFolder).exists
+    }
+
+    var graphicsSetupBlocker: String? {
+        firstSequenceBlocker ?? graphicsOperation?.blocker ?? (canEditTimeline ? nil : "Wait for the current task to finish.")
+    }
+
+    func startGraphicsSetup() {
+        guard graphicsSetupBlocker == nil, let engine else { return }
+        graphicsOperation = GraphicsOperation(kind: "setup", line: nil)
+        graphicsSetupError = nil
+        Task {
+            do {
+                _ = try await engine.call("graphics.setup")
+            } catch {
+                guard self.engine === engine else { return }
+                graphicsOperation = nil
+                graphicsSetupError = "\(error)"
+            }
+        }
+    }
+
+    func pickGraphicsLook(_ name: String) {
+        guard let engine, var state = liveGraphics.state else { return }
+        state.look = name
+        liveGraphics.adopt(state: state)
+        Task {
+            do {
+                _ = try await engine.call("graphics.look", ["name": name])
+            } catch {
+                guard self.engine === engine else { return }
+                errorMessage = "\(error)"
+                refreshGraphicsState()
+            }
+        }
+    }
+
     func graphicsOperationNotification(_ method: String, _ params: [String: Any]) {
-        guard params["operation"] as? String == "migration" else { return }
+        guard let kind = params["operation"] as? String, ["migration", "setup"].contains(kind) else { return }
         if method == "graphics.progress" {
             graphicsOperation?.line = params["line"] as? String
+            return
+        }
+        graphicsOperation = nil
+        let ok = params["ok"] as? Bool == true, text = params["message"] as? String ?? ""
+        if kind == "migration" {
+            graphicsOperationNote = GraphicsNote(ok: ok, text: text)
+        } else if ok, let folder = params["folder"] as? String {
+            let url = URL(fileURLWithPath: folder)
+            linkVideoFolder(url)
+            if videoFolder == url.standardizedFileURL { toast = Toast(kind: .success, title: "Motion graphics are ready", detail: text) }
         } else {
-            graphicsOperation = nil
-            graphicsOperationNote = GraphicsNote(ok: params["ok"] as? Bool == true, text: params["message"] as? String ?? "")
+            graphicsSetupError = text
         }
     }
 

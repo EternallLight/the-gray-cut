@@ -246,6 +246,7 @@ final class AppModel: ObservableObject {
     }
     @Published var graphicsOperation: GraphicsOperation?
     @Published var graphicsOperationNote: GraphicsNote?
+    @Published var graphicsSetupError: String?
     @Published var graphicsNotPlaced: String?
     @Published private(set) var graphicsDraftPaths: Set<String> = []
     func noteGraphicsDrafts(_ paths: Set<String>) { if graphicsDraftPaths != paths { graphicsDraftPaths = paths } }
@@ -276,6 +277,7 @@ final class AppModel: ObservableObject {
     }
     @Published var showCoverageSheet = false
     @Published var showShortsSheet = false
+    @Published var showNewSequence = false
     let shortsFinder = ShortsFinder()
     let shortsBuilder = ShortsBuilder()
     var shortsBuildTask: Task<Void, Never>?
@@ -807,7 +809,7 @@ final class AppModel: ObservableObject {
         previewRebuilding = false; previewShouldResume = false
         waveforms = [:]
         reviewItems = []; reviewCounts = [:]; cutNumbers = ""; openWarnings = []; briefInfo = nil; recordInfo = nil
-        showExportModal = false; exportResult = nil; exportWarnings = []; graphicsNotPlaced = nil; graphicsOperationNote = nil
+        showExportModal = false; exportResult = nil; exportWarnings = []; graphicsNotPlaced = nil; graphicsOperationNote = nil; graphicsSetupError = nil
         aiEditMode = false; aiContextURLs = []; aiContextSizes = [:]; aiAttachments = []; aiSummary = ""
         aiPrompt = Self.defaultAIPrompt; aiAllowReorder = false; aiAllowRepeat = false
         feedbackNotes = []; keepConstraints = []; feedbackDraft = nil
@@ -964,10 +966,18 @@ final class AppModel: ObservableObject {
     }
 
     func previewSource(_ cue: TranscriptCue) {
-        guard cue.canEdit, let url = inputURLs.first(where: { $0.deletingPathExtension().lastPathComponent == cue.assetId })
-                ?? timeline?.assets[cue.assetId].map({ URL(fileURLWithPath: $0.path) }) else { return }
+        if cue.canEdit { previewTake(cue.assetId, at: cue.sourceStart, text: cue.text) }
+    }
+
+    func hear(_ item: ReviewItem) {
+        if let take = item.assetId, let at = item.sourceS { previewTake(take, at: at, text: item.text, plays: true) }
+    }
+
+    private func previewTake(_ assetId: String, at seconds: Double, text: String, plays: Bool = false) {
+        guard let url = inputURLs.first(where: { $0.deletingPathExtension().lastPathComponent == assetId })
+                ?? timeline?.assets[assetId].map({ URL(fileURLWithPath: $0.path) }) else { return }
         pausePlayback()
-        sourcePreview = SourcePreview(url: url, at: cue.sourceStart, text: cue.text)
+        sourcePreview = SourcePreview(url: url, at: seconds, text: text, plays: plays)
     }
 
     func chatPictureFile(_ assetId: String) -> (path: String, name: String, width: Int, height: Int)? {
@@ -1343,6 +1353,10 @@ final class AppModel: ObservableObject {
                 errorMessage = "Finish or close the graphics run before linking another folder."
                 return
             }
+            if graphicsOperation?.kind == "setup" {
+                errorMessage = "Wait for the motion graphics setup to finish before linking another folder."
+                return
+            }
             do {
                 try rememberVideoFolder(target)
                 videoFolder = target
@@ -1538,8 +1552,8 @@ final class AppModel: ObservableObject {
                                             as: InitInfo.self)
             guard self.engine === engine else { return }
             engine.transcriptionKey = ini.engine.requiresApiKey ? TranscriptionKey(engine: selected) : nil
-            if ini.tools.ffmpeg == nil || ini.tools.ffprobe == nil {
-                throw AppError("ffmpeg/ffprobe not found. Install with:  brew install ffmpeg")
+            guard ini.tools.missing.isEmpty else {
+                throw AppError("The app needs \(ini.tools.missing.joined(separator: " and ")). Help ▸ Setup Checklist shows what to do.")
             }
             var openParams: [String: Any] = ["project": bundle.dir.path,
                                              "inputs": inputs.map { $0.path }]
@@ -2794,6 +2808,10 @@ final class AppModel: ObservableObject {
         Task { _ = await sendEdit(["kind": "drop_span", "span_id": spanId]) }
     }
 
+    func putBack(_ item: ReviewItem) {
+        Task { _ = await sendEdit(["kind": "put_back", "key": item.key]) }
+    }
+
     /// Speech clips: one `mark` op per selected sentence (deduped by span).
     /// External Clips: one seg_id-targeted mark each (they have no span).
     func markAllSelected(_ mark: String) {
@@ -2853,6 +2871,7 @@ final class AppModel: ObservableObject {
     func seek(to item: ReviewItem) {
         if let s = item.atS { seek(toSeconds: s) }
         else if let sid = item.spanId, segmentBySpan[sid] != nil { seek(toSpanId: sid) }
+        else { hear(item) }
     }
 
     static let lexiconBusy = "Wait for the current work to finish before saving the lexicon."
@@ -3020,6 +3039,7 @@ final class AppModel: ObservableObject {
     }
 
     func copyBrief(_ reply: BriefReply, toFolder: Bool = true) -> BriefInfo {
+        defer { if toFolder { refreshGraphicsState() } }
         let brief = URL(fileURLWithPath: reply.path)
         var url = brief, place = BriefInfo.Place.projectOnly
         if toFolder, videoFolderOnOldFlow {
@@ -3423,6 +3443,7 @@ final class AppModel: ObservableObject {
         shortsBuilder.clearResults()
         shortsFinder.reset()
         showShortsSheet = false
+        showNewSequence = false
         movieExportTask?.cancel()
         cancelGraphicsRun()
         if !keepPreview {

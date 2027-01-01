@@ -139,6 +139,26 @@ class StateTests(unittest.TestCase):
         self.assertEqual(len(self.listings()), calls)
         self.assertEqual(server.m_graphics_state({})['state'], cached)
 
+    def test_a_picked_look_is_written_and_shown_even_when_the_list_is_skipped(self):
+        server, src = self.open(), self.c.repo / 'motion-graphics/src'
+        self.assertNotIn('looks', graphics_state.refresh(server)['state'])
+        with self.assertRaisesRegex(RpcError, 'The look “night” was not found'):
+            server.m_graphics_look({'name': 'night'})
+        (src / 'looks').mkdir(parents=True)
+        for name in ('night', "a friend's"):
+            (src / f'looks/{name}.ts').write_text('export const look = {};\n')
+        (src / 'look.ts').write_text('export { look } from "./looks/night";\n')
+        looks = ["a friend's", 'night']
+        state = graphics_state.refresh(server)['state']
+        self.assertEqual((state['looks'], state['look']), (looks, 'night'))
+        server._timeline_job = 'the graphics import'
+        self.assertEqual(server.m_graphics_look({'name': looks[0]}), {'look': looks[0]})
+        self.assertEqual((src / 'look.ts').read_text(), 'export { look } from "./looks/a friend\'s";\n')
+        self.assertEqual(server.m_graphics_state({})['state']['look'], looks[0])
+        skipped = graphics_state.refresh(server)
+        self.assertEqual((skipped['skipped'], skipped['state']['look']), ('the graphics import', looks[0]))
+        until(self, lambda: not server._graphics_state.running)
+
     def test_the_list_asks_for_drafts_at_full_size_and_labels_them(self):
         server = self.open()
         self.c.state([listed('Hook__SceneA', 'draft'), listed('Hook__SceneB', 'fresh'), listed('Demo__SceneC', 'draft', 'missing')])

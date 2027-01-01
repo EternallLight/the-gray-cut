@@ -195,7 +195,7 @@ class GraphicsRenderTests(unittest.TestCase):
             path.parent.mkdir(parents=True, exist_ok=True)
             path.write_text(text)
             path.chmod(0o755)
-        self.env = {**os.environ, 'PATH': f"{self.root / 'bin'}:/usr/bin:/bin", 'FAKE_CALLS': str(self.calls),
+        self.env = {**os.environ, 'SHELL': '/usr/bin/false', 'PATH': f"{self.root / 'bin'}:/usr/bin:/bin", 'FAKE_CALLS': str(self.calls),
                     'FAKE_PIDS': str(self.pids)}
         self.env.pop('GRAYCUT_GRAPHICS_SCALE', None)
 

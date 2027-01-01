@@ -14,7 +14,9 @@ struct AIProvider: Decodable, Identifiable {
     let path: String?
     let version: String?
     let error: String?
+    let signedIn: Bool?
     var id: String { provider }
+    var name: String { provider == "claude" ? "Claude Code" : "Codex" }
 }
 
 struct AIProviders: Decodable { let providers: [AIProvider] }
@@ -215,8 +217,7 @@ struct AISettingsSection: View {
         defer { engine.terminate(); client = nil; busy = false }
         do {
             try engine.start()
-            let paths = settings.aiExecutable.isEmpty ? [:] : [settings.aiProvider: settings.aiExecutable]
-            providers = try await engine.call("ai.providers", ["executables": paths], as: AIProviders.self).providers
+            providers = try await engine.call("ai.providers", ["executables": settings.aiExecutables], as: AIProviders.self).providers
             guard providers.contains(where: { $0.provider == settings.aiProvider && $0.installed && $0.error == nil }) else { models = nil; return }
             var params: [String: Any] = ["provider": settings.aiProvider]
             if !settings.aiExecutable.isEmpty { params["executable"] = settings.aiExecutable }
@@ -1336,6 +1337,7 @@ struct SourcePreview: Identifiable {
     let url: URL
     let at: Double
     let text: String
+    var plays = false
 }
 
 struct SourcePreviewSheet: View {
@@ -1364,6 +1366,7 @@ struct SourcePreviewSheet: View {
             let p = AVPlayer(playerItem: AVPlayerItem(asset: asset))
             cueTime = sourceTime(CMTime(seconds: preview.at, preferredTimescale: 600), in: asset)
             p.seek(to: cueTime)
+            if preview.plays { p.play() }
             player = p
         }
         .onDisappear { player?.pause() }

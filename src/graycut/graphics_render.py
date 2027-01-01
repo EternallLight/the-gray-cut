@@ -9,6 +9,7 @@ import sys
 from dataclasses import replace
 from pathlib import Path
 
+from .ai_provider import adopt_login_shell_path
 from .graphics_adapter import (VERIFIER_FILE, Active, CheckoutLock, PreviewSpec, Problem, Refused, RenderRequest, Scene,
                                SceneFacts, SceneList, TreeFacts, WorkList, WorkspaceSpec, WriteSet, planned)
 from .graphics_records import TIMING_PATHS, Transaction, finish_timing, keep_copy, records_dir, sha
@@ -29,6 +30,9 @@ FAILURES = {
 CURRENT = "motion-graphics/src/videos/current-video"
 TIMING_FILE = f"{CURRENT}/timing.ts"
 COMPOSITIONS = f"{CURRENT}/compositions"
+LOOK_FILE = "motion-graphics/src/look.ts"
+LOOKS = "motion-graphics/src/looks"
+LOOK = re.compile(r"""^export \{ look \} from (["'])\./looks/(.+?)\1""", re.M)
 SCENE_FILE = re.compile(rf"{re.escape(COMPOSITIONS)}/([^_/][^/]*)/(Scene[^/]*)\.tsx")
 HINT = re.compile(r"<Capture(Image|Frame)\b")
 OVERLAY = re.compile(r"<(ChromaOverlay|OverlayPlate|ChipStack)\b|OVERLAY_BACKGROUND")
@@ -53,6 +57,7 @@ MIRROR = {
 }
 LEFT_OUT = ("out", "3d", ".verify", "build", "design-update")
 FPS = 60
+GET_NODE = "Install Node.js from nodejs.org, or run “brew install node” in Terminal, then try again."
 CHECKS = {"scene_fit": "check:scene-fit", "backgrounds": "check:backgrounds"}
 COMMENT_RULE = '''## Code Comments — READ THIS TWICE
 
@@ -135,6 +140,25 @@ def registered(current: str, section: str) -> bool:
     return bool(imported and listed and re.search(rf"""(?:^|[\s,])(["']?){name}\1\s*:\s*{imported[1]}\b""", listed[1]))
 
 
+def find_node() -> tuple[str | None, str | None, str]:
+    node, path = shutil.which("node"), os.environ.get("PATH", "")
+    if node:
+        path = os.pathsep.join([os.path.dirname(os.path.realpath(node)), path])
+    return node, shutil.which("npm", path=path), path
+
+
+def node_tools() -> tuple[str, str, str]:
+    node, npm, path = find_node()
+    if not (node and npm):
+        adopt_login_shell_path()
+        node, npm, path = find_node()
+    if not node:
+        raise Refused(f"node was not found. {GET_NODE}")
+    if not npm:
+        raise Refused(f"npm was not found. {GET_NODE}")
+    return node, npm, path
+
+
 class RemotionAdapter:
     name = "Remotion"
     frozen = False
@@ -157,14 +181,21 @@ class RemotionAdapter:
             return Active("none", None)
         return Active("this" if found.group(1) == self.folder.name else "other", found.group(1))
 
+    def looks(self) -> dict:
+        names = sorted(path.stem for path in (self.repo / LOOKS).glob("[!.]*.ts"))
+        picked = self.repo / LOOK_FILE
+        found = LOOK.search(picked.read_text(encoding="utf-8")) if names and picked.is_file() and self.check().state != "other" else None
+        return {"looks": names, "look": found[2]} if found else {}
+
+    def pick_look(self, name: str) -> None:
+        if name not in self.looks().get("looks", []):
+            raise Refused(f"The look “{name}” was not found in {LOOKS}.")
+        picked = self.repo / LOOK_FILE
+        atomic_write(picked, LOOK.sub(lambda _: f'export {{ look }} from "./looks/{name}"', picked.read_text(encoding="utf-8"), count=1))
+
     def _tools(self) -> None:
-        node = shutil.which("node")
-        if not node:
-            raise Refused("node was not found.")
-        self.path = os.pathsep.join([os.path.dirname(os.path.realpath(node)), os.environ.get("PATH", "")])
-        self.npm = shutil.which("npm", path=self.path)
-        if not self.npm:
-            raise Refused("npm was not found.")
+        _, self.npm, self.path = node_tools()
+        os.environ["GRAYCUT_PYTHON"] = sys.executable
 
     def _scale(self) -> list[str]:
         scale = os.environ.get("GRAYCUT_GRAPHICS_SCALE")
@@ -402,6 +433,7 @@ class RemotionAdapter:
     def preview_spec(self) -> PreviewSpec:
         cwd = self.repo / "graphics-preview"
         missing = (None if (cwd / "node_modules").is_dir()
+                   else "This Remotion project has no live preview page." if not cwd.is_dir()
                    else "The preview page's tooling is not installed. Run npm ci in graphics-preview.")
         try:
             self._tools()

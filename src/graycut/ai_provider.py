@@ -28,6 +28,7 @@ CLAUDE_ERROR_KINDS = {"rate_limit": "usage_limit", "billing_error": "usage_limit
 WORKER_HIDDEN = ("ORCA_", "CODEX_", "CLAUDECODE", "CLAUDE_CODE_")
 CODEX_ERROR_KINDS = {"usageLimitExceeded": "usage_limit", "rateLimitExceeded": "usage_limit",
                      "unauthorized": "signed_out"}
+SIGN_IN_STATUS = {"claude": (["auth", "status"], '"loggedIn": false'), "codex": (["login", "status"], "Not logged in")}
 
 
 class ProviderError(RuntimeError):
@@ -37,7 +38,7 @@ class ProviderError(RuntimeError):
 
 
 @functools.cache
-def _adopt_login_shell_path() -> None:
+def adopt_login_shell_path() -> None:
     try:
         output = subprocess.run([os.environ.get("SHELL") or "/bin/zsh", "-lic", 'printf "GRAYCUT_PATH=%s" "$PATH"'],
                                 stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=15).stdout
@@ -52,7 +53,7 @@ def _adopt_login_shell_path() -> None:
 def detect(provider: str, executable: str | None = None) -> dict:
     if provider not in {"claude", "codex"}:
         raise ValueError("Unknown AI provider")
-    _adopt_login_shell_path()
+    adopt_login_shell_path()
     candidates = [executable] if executable else [
         shutil.which(provider),
         str(Path.home() / ".local/bin" / provider),
@@ -75,6 +76,26 @@ def detect(provider: str, executable: str | None = None) -> dict:
         except (OSError, ValueError, subprocess.SubprocessError) as exc:
             result["error"] = str(exc)
     return result
+
+
+def _worker_environment() -> dict:
+    return {k: v for k, v in os.environ.items() if not k.startswith(WORKER_HIDDEN)}
+
+
+def signed_in(installation: dict) -> bool | None:
+    provider, version = installation["provider"], installation["version"]
+    # Older Claude Code would send these words to the model.
+    if not version or (provider == "claude" and tuple(map(int, version.split("."))) < (2, 1, 41)):
+        return None
+    arguments, signed_out = SIGN_IN_STATUS[provider]
+    try:
+        check = subprocess.run([installation["path"], *arguments], stdin=subprocess.DEVNULL, capture_output=True,
+                               text=True, timeout=10, env=_worker_environment())
+    except (OSError, ValueError, subprocess.SubprocessError):
+        return None
+    if check.returncode == 0:
+        return True
+    return False if signed_out in check.stdout + check.stderr else None
 
 
 def sample_image():
@@ -188,7 +209,7 @@ def run_provider(provider: str, prompt: str, tools: list[dict], call_tool,
                   tools=tools, action=action, effort=effort, instructions=instructions, stream=stream)
     messages = queue.Queue()
     started = time.monotonic()
-    environment = {k: v for k, v in os.environ.items() if not k.startswith(WORKER_HIDDEN)}
+    environment = _worker_environment()
     environment["PYTHONPATH"] = str(Path(__file__).resolve().parents[1])
     environment["FORCE_PROMPT_CACHING_5M"] = "1"
     with tempfile.TemporaryDirectory(prefix="graycut-ai-") as cwd:

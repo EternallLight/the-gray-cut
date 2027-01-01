@@ -82,7 +82,7 @@ def refresh(server, ticket: int = 0) -> dict:
     if skipped := server._timeline_job or (server._sequence() != MAIN and FIRST_ONLY) or (adapter and _busy(adapter)):
         reply = {"state": cached, "skipped": skipped, "linked": linked}
     elif adapter:
-        reply["state"] = _list(server, adapter)
+        reply["state"] = {**_list(server, adapter), **adapter.looks()}
     if adapter and not skipped and (found := unfinished(adapter.repo, adapter.check().slug, adapter.workspace_spec().write_set)):
         reply["state"]["problems"].append({"kind": "unfinished", "message": found[1], "blocking": True, "id": found[0]})
     if server._linked_folder() != linked:

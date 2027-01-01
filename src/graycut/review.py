@@ -11,7 +11,7 @@ Sources: low-confidence segments, ad-lib markers, trimmed-restart markers
 (FIX 2), possible-retake markers, pause-tightened markers (FIX 3),
 rescued-paraphrase markers (FIX 8), uncovered sentences, derived-script notes
 (script-free mode: ambiguous repeats and abandoned takes; retell mode: sentences
-left out and abandoned takes), orphaned edit ops, the
+left out and abandoned takes), spoken lines outside the script, orphaned edit ops, the
 output-QA report (missing sentences, repeats, silences) — collapsed to a single
 staleness warning when the render no longer matches the current edit — pacing
 suggestions (optional drops — never auto-applied), and the cut report's hints.
@@ -21,6 +21,7 @@ from __future__ import annotations
 from collections.abc import Sequence
 from pathlib import Path
 
+from .export_screencasts import _clock
 from .screen_text import KINDS
 from .trim import LOW_CONF
 
@@ -61,13 +62,18 @@ def _heard_at(segments: list[dict], note: dict) -> float | None:
     return next((at for sentence in heard for at in sentence if at is not None), None)
 
 
+def note_key(note: dict) -> str:
+    kind = note.get("kind", "derived-note").replace("_", "-")
+    return f"{kind}:{note.get('sha', note.get('asset_id', ''))}:{note.get('start', 0.0):.3f}"
+
+
 def _repeat_detail(seg: dict) -> str:
     """The audit's specifics ride on the segment's reasons (FIX 4); fall back to a
     generic line if a caller stripped them."""
     for r in seg.get("reasons", []):
         if r.startswith("possible-repeat:"):
-            return r.split(":", 1)[1].strip() + " (audit)"
-    return "possible repeat — verify the same audio doesn't play twice (audit)"
+            return r.split(":", 1)[1].strip()
+    return "possible repeat — check that the same audio does not play twice"
 
 
 def assemble(segments: list[dict], spans: list[dict], edit_log: list[dict],
@@ -84,9 +90,10 @@ def assemble(segments: list[dict], spans: list[dict], edit_log: list[dict],
     span_text = {sp["span_id"]: sp.get("text", "") for sp in spans}
     items: list[dict] = []
 
-    def add(key, kind, text, detail, span_id=None, at_s=None):
-        items.append({"key": key, "kind": kind, "span_id": span_id, "at_s": at_s,
-                      "text": text, "detail": detail, "reviewed": key in reviewed})
+    def add(key, kind, text, detail, span_id=None, at_s=None, **more):
+        if all(item["key"] != key for item in items):
+            items.append({"key": key, "kind": kind, "span_id": span_id, "at_s": at_s,
+                          "text": text, "detail": detail, "reviewed": key in reviewed, **more})
 
     covered = set()
     for s in segments:
@@ -101,30 +108,30 @@ def assemble(segments: list[dict], spans: list[dict], edit_log: list[dict],
                 f"confidence {conf:.2f} — verify the cut", sid, at)
         if "ad-lib" in markers:
             add(f"ad-lib:{identity}", "ad-lib", text,
-                "ad-lib kept & marked (D5) — confirm it belongs", sid, at)
+                "words that are not in the script were kept — check that they belong", sid, at)
         if "trimmed-restart" in markers:
             add(f"trimmed-restart:{identity}", "trimmed-restart", text,
-                "aborted head restart trimmed (FIX 2) — confirm the cut", sid, at)
+                "false start removed — check the cut", sid, at)
         if "retake-trimmed" in markers:             # keyed by seg_id: a span may hold several
             add(f"retake-trimmed:{s['seg_id']}", "retake-trimmed", text,
-                "superseded in-read retake collapsed (FIX 6) — confirm the join", sid, at)
+                "long gap or repeated word inside this sentence removed — check the join", sid, at)
         if "possible-retake" in markers:
             add(f"possible-retake:{identity}", "possible-retake", text,
-                "continuous speech spans an untranscribed gap — inspect before trimming", sid, at)
+                "possible second try left in this clip — listen before you trim it", sid, at)
         if "pause-tightened" in markers:            # keyed by seg_id: a span may hold several
             add(f"pause-tightened:{s['seg_id']}", "pause-tightened", text,
-                "long pause compressed (FIX 3) — confirm the tightened join", sid, at)
+                "long pause made shorter — check the join", sid, at)
         if "possible-repeat" in markers:            # audit (FIX 4) — never silently shipped
             add(f"possible-repeat:{identity}", "possible-repeat", text,
                 _repeat_detail(s), sid, at)
         if "rescued-paraphrase" in markers:         # FIX 8: paraphrased read auto-recovered, same eyeball path as uncovered
             add(f"rescued-paraphrase:{identity}", "rescued-paraphrase", text,
-                "paraphrased read recovered from unclaimed audio (FIX 8) — confirm it matches the script",
+                "found in a second, looser search — check that it matches the script",
                 sid, at)
         if "bridged-gap" in markers:                # FIX 11: short sentence Whisper ate, kept via the neighbour gap
             add(f"bridged-gap:{identity}", "bridged-gap", text,
-                "no confident take — the gap between its neighbours was kept so the sentence "
-                "still plays (FIX 11) — verify by ear", sid, at)
+                "no clear take found, so the sound between its neighbours was kept — listen to check",
+                sid, at)
 
     first_at: dict[int, float] = {}             # span -> its first clip's seek time
     for s in segments:
@@ -148,13 +155,17 @@ def assemble(segments: list[dict], spans: list[dict], edit_log: list[dict],
     for n in derived_notes:
         kind = n.get("kind", "derived-note").replace("_", "-")
         aid, start = n.get("asset_id", ""), n.get("start", 0.0)
+        if kind == "extra-line":
+            if _heard_at(segments, n) is None:
+                add(note_key(n), kind, n["reason"], f"Take {aid}, {_clock(start)} to {_clock(n['end'])}. "
+                    "Not in the script, so it was left out.", asset_id=aid, source_s=start,
+                    can_put_back=any(s.get("asset_id") == aid for s in segments))
+            continue
         text, detail = f"take {aid} · {start:.1f}–{n.get('end', 0.0):.1f}s", n.get("reason", "")
         at = _heard_at(segments, n) if kind == "left-out" else _note_at(segments, n)
         if kind == "left-out":
             text, detail = detail, text + ("" if at is None else " · plays in the cut")
-        add(f"{kind}:{n.get('sha', aid)}:{start:.3f}", kind, text, detail, None, at)
-        if kind == "left-out":
-            items[-1]["ids"] = n.get("ids", [])
+        add(note_key(n), kind, text, detail, None, at, **({"ids": n.get("ids", [])} if kind == "left-out" else {}))
 
     for hit in private_text:
         add(hit["key"], "private-text", KINDS[hit["kind"]],
