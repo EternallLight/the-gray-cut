@@ -12,6 +12,7 @@
     "stills": "tsx scripts/stills.ts",
     "check:scene-fit": "tsc",
     "check:backgrounds": "tsx scripts/check-plates.ts",
+    "check:look": "! grep -rnEi --include='*.ts*' '#[0-9a-f]{3,8}|(rgb|hsl|lab|lch|hwb)a?\\(|font(Family)?: *[^t ]|google-fonts|[^a-z](black|white|gr[ae]y|red|orange|yellow|green|blue|purple|pink|gold|silver|navy|cyan|teal)[^a-z -]' src/scenes src/videos/current-video/compositions",
     "scene:list": "\"${GRAYCUT_PYTHON:-python3}\" scripts/scene-record.py",
     "scene:built": "\"${GRAYCUT_PYTHON:-python3}\" scripts/scene-record.py --built",
     "scene:timing": "\"${GRAYCUT_PYTHON:-python3}\" scripts/scene-timing.py"

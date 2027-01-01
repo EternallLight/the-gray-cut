@@ -533,4 +533,10 @@ private func graphicsSetupChecks(_ check: SelfCheckLog, _ project: URL) async th
           !model.graphicsNeedsSetup(nil) && !model.graphicsNeedsSetup(state("listing")) && model.graphicsNeedsSetup(state("link")))
     model.videoFolder = project.appendingPathComponent("gone")
     check("a linked folder that is missing never offers a setup", !model.graphicsNeedsSetup(state("link")))
+    model.liveGraphics.adopt(state: try EngineClient.decoder().decode(GraphicsState.self, from: Data(
+        #"{"slug": null, "published": null, "problems": [], "scenes": [], "jobs": {}, "looks": ["night", "paper"], "look": "night"}"#.utf8)))
+    model.pickGraphicsLook("paper")
+    let shown = model.liveGraphics.state?.look == "paper"
+    let sent = await until { calls.contains("graphics.look") }
+    check("a picked look shows at once and goes to the engine", shown && sent && model.errorMessage == nil, "\(calls)")
 }

@@ -239,6 +239,21 @@ extension AppModel {
         }
     }
 
+    func pickGraphicsLook(_ name: String) {
+        guard let engine, var state = liveGraphics.state else { return }
+        state.look = name
+        liveGraphics.adopt(state: state)
+        Task {
+            do {
+                _ = try await engine.call("graphics.look", ["name": name])
+            } catch {
+                guard self.engine === engine else { return }
+                errorMessage = "\(error)"
+                refreshGraphicsState()
+            }
+        }
+    }
+
     func graphicsOperationNotification(_ method: String, _ params: [String: Any]) {
         guard let kind = params["operation"] as? String, ["migration", "setup"].contains(kind) else { return }
         if method == "graphics.progress" {

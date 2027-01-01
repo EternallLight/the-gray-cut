@@ -528,6 +528,7 @@ private func graphicsRunBinSelfCheck() -> Bool {
     let scene = "002__Hook__SceneH1ThreeMajorReleases.mov"
     let states: [(String, GraphicsRunState?, [String])] = [
         ("idle", nil, ["Generate Motion Graphics", "Motion graphics actions", "Open motion-graphics brief"]),
+        ("looks", nil, ["Generate Motion Graphics", "Look", graphicsLookNote]),
         ("setup", nil, ["No Remotion project yet", "Set Up Motion Graphics", "Downloading…", "The packages could not be installed.", "Remotion license"]),
         ("preparing", .preparing("Timing scenes…"), ["Timing scenes…", "Cancel"]),
         ("rendering", .rendering(finished: 2, toRender: 7, reused: 47, segments: 54, lastFile: scene), ["Rendering 3 of 7", "Cancel"]),
@@ -562,6 +563,9 @@ private func graphicsRunBinSelfCheck() -> Bool {
                     model.graphicsOperation = GraphicsOperation(kind: "setup", line: "Downloading…")
                     model.graphicsSetupError = "The packages could not be installed."
                 }
+                if name == "looks" {
+                    model.liveGraphics.adopt(state: GraphicsState(slug: "demo", published: nil, problems: [], scenes: [], looks: ["my-look", "night"], look: "my-look"))
+                }
                 if name == "behind" {
                     model.timeline = try EngineClient.decoder().decode(Timeline.self, from: Data(#"""
                         {"timebase": 30, "segments": [], "assets": {}, "sequence_format": {"width": 160, "height": 90, "fps": 30},
@@ -570,11 +574,11 @@ private func graphicsRunBinSelfCheck() -> Bool {
                 }
                 model.graphicsRun = state.map { GraphicsRun(state: $0, startedAt: Date().addingTimeInterval(-252), log: URL(fileURLWithPath: "/tmp/render.log")) }
                 let host = InspectorHost(MediaBinView().environmentObject(model).environment(\.colorScheme, dark ? .dark : .light),
-                                         size: NSSize(width: 268, height: name == "setup" ? 640 : 420), appearance: NSAppearance(named: dark ? .darkAqua : .aqua))
+                                         size: NSSize(width: 268, height: ["setup", "looks"].contains(name) ? 640 : 420), appearance: NSAppearance(named: dark ? .darkAqua : .aqua))
                 defer { host.close() }
                 let missing = expected.filter { !host.has($0) }
-                guard missing.isEmpty, !["refused", "no-graphics"].contains(name) || !host.has("Show Log") else {
-                    print("Graphics card state \(name) is missing \(missing) or shows Show Log")
+                guard missing.isEmpty, !["refused", "no-graphics"].contains(name) || !host.has("Show Log"), name == "looks" || !host.has(graphicsLookNote) else {
+                    print("Graphics card state \(name) is missing \(missing), or shows Show Log or a look")
                     return false
                 }
                 try output.map { try host.snapshot($0.appendingPathComponent("media-bin-graphics-\(name)-\(dark ? "dark" : "light").png")) }

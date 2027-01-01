@@ -38,27 +38,63 @@ changes a folder that already exists. If one is in the way, rename it or move it
 ## Make the graphics
 
 1. Press **Plan Coverage**. The plan picks the sentences that get a graphic.
-2. Build the scenes, in one of two ways:
+2. Pick a **Look** on the **Motion graphics** card. See [Looks](#looks).
+3. Build the scenes, in one of two ways:
    - **With AI:** press **Generate Motion Graphics**. It writes the scenes and places
      drafts on the timeline.
    - **By hand:** see [Add a scene](#add-a-scene). Then choose **File > Align and Render
      Graphics** once. It renders the scenes in full size and places them.
-3. When the scenes are on the timeline, the card shows **Render All**. It renders the
+4. When the scenes are on the timeline, the card shows **Render All**. It renders the
    changed scenes in full size and places them.
+
+## Looks
+
+A look is a set of colors, fonts, background and motion. The starter has three. The same scenes
+work in all of them:
+
+![The same two scenes in the looks Night, Paper and Pop](images/looks.png)
+
+| Look | Style |
+| --- | --- |
+| Night | dark blue with yellow; parts rise softly |
+| Paper | light paper with a book font; parts slide in slowly |
+| Pop | bright purple with a heavy font; parts jump in |
+
+Pick one under **Look** on the **Motion graphics** card. Each video has its own graphics folder,
+so each video has its own look. Finished graphics keep their look until you render them again.
 
 ## Change the starter
 
 Open a terminal in the `motion-graphics` folder of your graphics folder. `npm run studio`
 opens Remotion Studio in your browser. Its **Examples** folder shows every template.
 
-### Change colors and fonts
+### Add your own look
 
-Open `src/theme.ts`. All colors and fonts are there, and the main sizes, spaces and motion
-values. One change reaches every scene.
+A look is one file in `src/looks/`.
+
+1. Copy a look that is close to what you want, for example `src/looks/paper.ts` to
+   `src/looks/my-look.ts`. The app shows it as **My Look**.
+2. Change the values:
+
+   | Value | What it does |
+   | --- | --- |
+   | `color` | `backdrop` is the base color and `panel` is the card of an overlay. `line` is its border. `text`, `muted` and `accent` are for the words. |
+   | `font` | the font and its normal and strong weight |
+   | `background` | a CSS gradient that lies on `backdrop`; for a plain color, put `"none"` in place of the gradient |
+   | `motion` | `enterFrames` is how long a part takes to appear, 2 or more. `staggerFrames` is the wait before the next one. `rise` and `slide` are how far it comes from below and from the right; a negative number turns the direction. Less `damping` bounces more, and `200` does not bounce. `drift` is how much the background moves. |
+
+3. Go back to The Gray Cut and pick it under **Look**.
+
+`src/look.ts` names the picked look. If you work without the app, change the name there. Sizes
+and spaces are the same in every look. They are in `src/theme.ts`.
+
+Keep the text easy to read on a phone: dark on light or light on dark.
+
+### Change the font
 
 To change the font, pick one from
 [the Google Fonts list](https://www.remotion.dev/docs/google-fonts/get-available-fonts)
-and change the import at the top. For example, for Inter:
+and change the import at the top of your look. For example, for Inter:
 
 ```ts
 import { loadFont } from "@remotion/google-fonts/Inter";
@@ -69,7 +105,8 @@ alphabet. If the check complains about `weights`, pick two weights that the font
 them in `weights` and in `font`. If it complains about `subsets`, remove the alphabet that the
 font does not have, for example `"cyrillic"`.
 
-After a change in `theme.ts`, **Render All** renders every scene again.
+After a change of look, or any change in `src/looks/` or `src/theme.ts`, every finished scene
+shows **Changed**. **Render All** renders them again.
 
 ### Add a scene
 
@@ -110,6 +147,9 @@ graphic. Then:
 If a scene leaves the plan, `scene:list` prints `delete:` with its name. Delete the file and
 run `npm run scene:built` without a name.
 
+Take every color and font from `theme`, so that the scene fits every look. `npm run check:look`
+lists lines that may hold a fixed one.
+
 Every scene is one **plate** with one **template** inside:
 
 | Plate | Use it for |
@@ -148,7 +188,7 @@ lists the `mode` and the `voiceover` of every scene.
 Scenes share code only through `src/scenes/`. A scene that imports another scene is refused.
 
 Write sizes as `u(number)`. `u` shrinks them in the small overlay. `enter(frames)` makes a
-part rise and fade in after that many frames. There are 60 frames in a second.
+part appear after that many frames, in the motion of the look. There are 60 frames in a second.
 
 ### Add icons
 
@@ -342,6 +382,10 @@ The builder ends with the line `BUILD RESULT: verified`, `BUILD RESULT: findings
 `BUILD RESULT: stopped`. The app gives it the rules for this line.
 
 When the app runs a Node script, `GRAYCUT_PYTHON` holds the path of its own Python.
+
+The **Look** menu is optional. It lists the files in `motion-graphics/src/looks/` and appears
+when `motion-graphics/src/look.ts` has the line `export { look } from "./looks/night";` with
+one of their names. A new pick changes only that line.
 
 Live preview needs one more folder, `<root>/graphics-preview`. The starter does not have it,
 so the viewer shows the last render of a changed scene.

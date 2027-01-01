@@ -474,6 +474,7 @@ class Server:
             "graphics.preview.stop": (self.m_graphics_preview_stop, False),
             "graphics.migrate": (self.m_graphics_migrate, False),
             "graphics.setup": (self.m_graphics_setup, False),
+            "graphics.look": (self.m_graphics_look, False),
             "graphics.jobs": (self.m_graphics_jobs, False),
             "graphics.job.stop": (self.m_graphics_job_stop, False),
             "graphics.job.undo": (self.m_graphics_job_undo, False),
@@ -2577,6 +2578,14 @@ class Server:
         self._setup = (run, thread)
         thread.start()
         return {'started': True}
+
+    def m_graphics_look(self, p):
+        linked = self._linked_folder()
+        adapter = self._open_adapter(linked)
+        self._graphics_job_call(adapter.pick_look, p.get('name'))
+        (self._graphics_list(linked) or {}).update(adapter.looks())
+        self._graphics_state.request()
+        return {'look': p['name']}
 
     def _stop_setup(self):
         from .graphics_run import stop_group

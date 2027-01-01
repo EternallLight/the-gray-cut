@@ -293,13 +293,50 @@ class StarterScriptTests(unittest.TestCase):
         self.assertIn('plan coverage again', self.adapter.work_list().stop)
         self.assertIn('belongs to the video demo', self.script('scene-record.py', 'other').stderr)
 
+    def test_the_starter_offers_its_looks_and_a_copied_file_is_a_new_choice(self):
+        self.assertEqual(self.adapter.looks(), {'looks': ['night', 'paper', 'pop'], 'look': 'night'})
+        looks = self.repo / 'motion-graphics/src/looks'
+        shutil.copyfile(looks / 'paper.ts', looks / 'my-look.ts')
+        self.adapter.pick_look('my-look')
+        self.assertEqual(self.adapter.looks(), {'looks': ['my-look', 'night', 'paper', 'pop'], 'look': 'my-look'})
+        picked = looks.parent / 'look.ts'
+        picked.write_text("// from \"./looks/night\"\nexport { look } from './looks/paper';\n")
+        self.assertEqual(self.adapter.looks()['look'], 'paper')
+        self.adapter.pick_look('pop')
+        self.assertEqual(picked.read_text(), '// from "./looks/night"\nexport { look } from "./looks/pop";\n')
+        (self.repo / 'videos/other').mkdir()
+        self.assertEqual(RemotionAdapter(self.repo / 'videos/other').looks(), {})
+        timing = self.repo / 'motion-graphics/src/videos/current-video/timing.ts'
+        timing.write_text(timing.read_text().replace(f'"{self.adapter.folder.name}"', '""'))
+        self.assertEqual(RemotionAdapter(self.repo / 'videos/other').looks()['look'], 'pop')
+
+    def test_the_look_check_lists_fixed_colors_and_fonts(self):
+        script = json.loads((self.repo / 'motion-graphics/package.json').read_text())['scripts']['check:look']
+
+        def listed():
+            done = subprocess.run(['sh', '-c', script], cwd=self.repo / 'motion-graphics', capture_output=True, text=True)
+            self.assertEqual((bool(done.stdout), done.stderr), (bool(done.returncode), ''))
+            return done.stdout.splitlines()
+
+        self.write('Hook', 'SceneA', scene('SceneA').replace(
+            'title="Hi"', 'title="Take the red pill" style={{ color: theme.color.text, fontFamily: theme.font.family }}'))
+        self.assertEqual(listed(), [])
+        for fixed in ('color: on ? "#fff" : theme.color.muted', 'color: "white"', 'border: `${u(5)} solid #ccc`', 'fontFamily: "Inter"',
+                      'font: "800 40px Georgia"', 'filter: "drop-shadow(0 4px 12px black)"', 'background: "oklch(0.7 0.1 200)"'):
+            with self.subTest(fixed):
+                self.write('Hook', 'SceneA', scene('SceneA').replace('title="Hi"', f'title="Hi" style={{{{ {fixed} }}}}'))
+                self.assertEqual(len(listed()), 1)
+        self.write('Hook', 'SceneA')
+        (self.repo / 'motion-graphics/src/scenes/palette.ts').write_text('export const INK = "#1d1a1633";\n')
+        self.assertEqual(listed(), ['src/scenes/palette.ts:1:export const INK = "#1d1a1633";'])
+
     def test_the_starter_has_one_place_for_looks_and_no_private_files(self):
         source = graphics_setup.starter()
         tracked = subprocess.run(['git', 'ls-files', '-co', '--exclude-standard', '.'], cwd=source, capture_output=True, text=True,
                                  check=True).stdout.split()
         self.assertEqual({Path(name).suffix for name in tracked}, {'', '.json', '.md', '.py', '.ts', '.tsx'})
         for name in tracked:
-            if name.endswith(('.ts', '.tsx')) and not name.endswith('theme.ts'):
+            if name.endswith(('.ts', '.tsx')) and '/looks/' not in name:
                 self.assertNotRegex((source / name).read_text(), r'#[0-9a-fA-F]{6}', name)
 
 
