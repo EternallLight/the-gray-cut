@@ -599,7 +599,7 @@ final class AppModel: ObservableObject {
 
     // MARK: setup
 
-    var usesMixedProjectSetup: Bool { phase == .setup && !scriptFreeSetup && !hasProject }
+    var usesMixedProjectSetup: Bool { phase == .setup && !scriptFreeSetup && !hasProject && has("talking_head") }
 
     func pickNewProjectFiles(destination: String? = nil) {
         guard !inspectingNewProject, !aiContextImporting else { return }
@@ -746,6 +746,11 @@ final class AppModel: ObservableObject {
 
     func newProject(at dir: URL) {
         guard !aiBusy, !inspectingNewProject, !aiContextImporting, !importingDictionary else { return }
+        if !has("talking_head") {
+            let (name, picked) = (projectName, template)
+            closeProject()
+            (projectName, template) = (name, picked)
+        }
         inputURLs = NewProjectMedia().orderedTalkingHead(inputURLs)
         guard !inputURLs.isEmpty || plannable else {
             errorMessage = "Add a script, takes, or screencasts before creating a project."
@@ -753,8 +758,10 @@ final class AppModel: ObservableObject {
         }
         commitVocabularyDraft()
         do {
+            let file = try template?.url.map { try Data(contentsOf: $0) }
             var (b, m) = try ProjectBundle.create(at: dir, scriptSource: scriptURL,
                                                   inputs: inputURLs, vocabulary: vocabularyHints)
+            try file?.write(to: b.templatePath)
             m.initialScreencastPaths = screencastURLs.map { $0.path }
             m.initialMotionGraphicsPaths = motionGraphicsURLs.map { $0.path }
             m.initialIntroPath = introURL?.path

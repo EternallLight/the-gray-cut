@@ -17,6 +17,7 @@ func runBlankSelfCheck(evidence: String) async -> Bool {
         let clips = try makeClips(in: root)
         try await checkBlank(in: root, clips: clips)
         try await checkTutorial(in: root, screencast: clips.silent)
+        try await checkPicker(in: root, clip: clips.holiday)
         print("blank selfcheck OK")
         return true
     } catch {
@@ -260,4 +261,62 @@ private func checkTutorial(in root: URL, screencast: URL) async throws {
     host.close()
     model.closeProject()
     print("tutorial: today's buttons, tabs and groups")
+}
+
+@MainActor
+private func checkPicker(in root: URL, clip: URL) async throws {
+    let folder = root.appendingPathComponent("templates")
+    try FileManager.default.copyItem(at: URL(fileURLWithPath: "src/graycut/templates"), to: folder)
+    try Data("{".utf8).write(to: folder.appendingPathComponent("broken.json"))
+    try Data(#"{"version": 1, "name": "Archive", "files": ["video"], "tracks": []}"#.utf8).write(to: folder.appendingPathComponent("z.json"))
+    let titles = ProjectTemplate.all(in: [root.appendingPathComponent("none"), folder]).map(\.title)
+    try check(titles == ["Screencast tutorial", "Archive", "Blank"], "The switch lists \(titles)")
+    try check(ProjectTemplate.all(in: [root]).isEmpty, "A folder without templates gives a switch")
+
+    let model = makeModel(), delegate = AppDelegate()
+    delegate.model = model
+    let script = root.appendingPathComponent("script.md")
+    await model.inspectNewProjectFiles([clip, script], destination: nil)?.value
+    model.vocabularyText = "Kubernetes"
+    model.videoFolder = root
+    let host = window(model)
+    let setup = ["Drop an intro", "Video folder", "Script-free setup", "⌘O  Add files", "Ready · 2 files"]
+    func openTitle() -> String {
+        let item = NSMenuItem(title: "", action: #selector(AppDelegate.openFileCommand), keyEquivalent: "o")
+        _ = delegate.validateMenuItem(item)
+        return item.title
+    }
+    try await wait("the switch", model) { host.has("Screencast tutorial") && host.has("Blank") }
+    try check(model.template == nil && host.mentions("A talking head read from a script") && openTitle() == "Add Files…", "The switch does not start on the tutorial")
+    for name in setup { try check(host.has(name), "The tutorial setup lacks “\(name)”") }
+    try host.snapshot(root.appendingPathComponent("picker-tutorial.png"))
+
+    try check(host.press("Blank"), "Blank cannot be picked")
+    try check(host.has("Create project  ⌘↩", enabled: true) && host.has("Name") && host.mentions("An empty timeline") && openTitle() == "Open Project…",
+              "Blank lacks the name, Create or its description")
+    for name in setup { try check(!host.has(name), "The Blank setup shows “\(name)”") }
+    try check(model.inspectNewProjectFiles([clip], destination: nil) == nil, "Blank takes a dropped file")
+    try host.snapshot(root.appendingPathComponent("picker-blank.png"))
+    try check(host.press("Screencast tutorial") && model.newProjectMedia.allURLs.count == 2 && host.has("Ready · 2 files"), "Picking Blank lost the dropped files")
+
+    func contents(_ dir: URL) throws -> [String] { try FileManager.default.contentsOfDirectory(atPath: dir.path).sorted() }
+    try check(host.press("Blank"), "Blank cannot be picked again")
+    let blank = root.appendingPathComponent("Picked blank.thegraycut")
+    model.newProject(at: blank)
+    let (bundle, meta) = try ProjectBundle.open(blank)
+    try check(contents(blank) == ["exports", "project.json", "template.json"]
+              && Data(contentsOf: bundle.templatePath) == Data(contentsOf: URL(fileURLWithPath: "src/graycut/templates/blank.json")), "Blank made \(try contents(blank))")
+    try check(meta.inputs.isEmpty && meta.initialScreencastPaths == [] && meta.script == nil && meta.vocabulary == nil && meta.videoFolder == nil, "Dropped files went into the Blank project")
+    try check(model.run(), "The new Blank project does not open: \(model.errorMessage ?? "")")
+    try await wait("the new Blank project", model) { model.phase == .review && model.canEditTimeline && host.has("Videos") }
+
+    model.resetToSetup()
+    try await wait("the switch on the tutorial", model) { model.template == nil && host.has("Drop talking-head clips") }
+    await model.inspectNewProjectFiles([clip, script], destination: nil)?.value
+    let tutorial = root.appendingPathComponent("Picked tutorial.thegraycut")
+    model.newProject(at: tutorial)
+    try check(contents(tutorial) == ["exports", "project.json", "script.md"] && ProjectBundle.open(tutorial).1.initialScreencastPaths?.count == 1, "The tutorial made \(try contents(tutorial))")
+    host.close()
+    model.closeProject()
+    print("picker: \(titles), both kinds made")
 }
