@@ -477,6 +477,24 @@ class SequenceServerTests(Fixture):
         with self.assertRaisesRegex(RpcError, 'within 1,000%'):
             edit(action='clip_motion', clip_id=clip, motion={**motion, 'scale': .3})
 
+    def test_a_saved_batch_that_was_too_big_halfway_still_opens_the_same(self):
+        screen = self.root / 'screen.mp4'
+        screen.write_bytes(b'screen')
+        self.ready(media=[{'path': str(screen), 'role': 'screencast'}])
+        sequence = self.server.m_sequences_create({'name': 'Wide', 'shape': 'wide'})['sequence']['id']
+        self.fresh(sequence)
+        self.server.m_edits_apply({'kind': 'timeline_edit', 'action': 'place', 'asset_id': 'screen', 'track_id': 'v2', 'start_frame': 0})
+        clip = next(c['id'] for c in self.server._last.layout['clips'] if c['asset_id'] == 'screen' and c['kind'] == 'video')
+        batch = {'kind': 'timeline_edit', 'action': 'batch', 'steps': [
+            {'action': 'clip_motion', 'clip_id': clip, 'motion': {'offset_x': 0, 'offset_y': 0, 'scale': scale}} for scale in (1, .2)]}
+        with self.assertRaisesRegex(RpcError, 'Step 1: .*within 1,000%'):
+            self.server.m_edits_apply(batch)
+        history = self.server._session.history
+        save_history(self.project, history.append(batch), history.revision, sequence)
+        self.fresh(sequence)
+        self.assertEqual({entry['status'] for entry in self.server._last.edit_log}, {'applied'})
+        self.assertEqual(next(c for c in self.server._last.layout['clips'] if c['id'] == clip)['motion']['scale'], .2)
+
     def test_duplicate_replays_to_the_same_timeline_without_graphics(self):
         graphic, screen = self.root / 'graphic.mov', self.root / 'screen.mp4'
         graphic.write_bytes(b'graphic')

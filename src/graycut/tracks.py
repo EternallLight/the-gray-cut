@@ -287,7 +287,7 @@ def finite(value):
         return False
 
 
-def validate_layout(layout, assets, timebase=30, media=(), frame_size=None):
+def validate_layout(layout, assets, timebase=30, media=(), frame_size=None, limit_scale=True):
     if not isinstance(layout, dict) or layout.get('version') != 1:
         raise ValueError('Unsupported track layout')
     tracks = {}
@@ -346,7 +346,7 @@ def validate_layout(layout, assets, timebase=30, media=(), frame_size=None):
                            for setting, points in keyframes.items())):
                 raise ValueError('Keyframes need rising times inside the source file and finite values')
         scales = []
-        if motion is not None or 'scale' in keyframes:
+        if limit_scale and (motion is not None or 'scale' in keyframes):
             from .broll_effects import effect_plan
             from .broll_timeline import OverlayClip
             from .export_xmeml import sequence_size
@@ -755,7 +755,7 @@ BATCH_ACTIONS = {'place', 'move_clips', 'delete_clips', 'split_clips', 'trim', '
                  'add_track', 'remove_track', 'track_settings', 'move_track', 'close_gap'}
 
 
-def apply_layout(layout, op, assets, timebase=30, media=(), *, strict=False, frame_size=None):
+def apply_layout(layout, op, assets, timebase=30, media=(), *, strict=False, frame_size=None, limit_scale=True):
     result = copy_layout(layout)
     action = op.get('action')
     tracks, clips = result['tracks'], result['clips']
@@ -768,7 +768,7 @@ def apply_layout(layout, op, assets, timebase=30, media=(), *, strict=False, fra
         for index, step in enumerate(steps):
             try:
                 result = apply_layout(result, {**step, 'id': f"{op['id']}.{index}"}, assets, timebase, media, strict=strict,
-                                      frame_size=frame_size)
+                                      frame_size=frame_size, limit_scale=strict)
             except (ValueError, TypeError, KeyError, OverflowError) as exc:
                 raise ValueError(f'Step {index+1}: {exc}') from exc
     elif action == 'add_track':
@@ -1225,7 +1225,7 @@ def apply_layout(layout, op, assets, timebase=30, media=(), *, strict=False, fra
                 and component == {**old, 'start_frame': component['start_frame'], 'manual': True}):
             continue
         component['hand_edited'] = True
-    validate_layout(result, assets, timebase, media, frame_size)
+    validate_layout(result, assets, timebase, media, frame_size, limit_scale)
     return result
 
 
