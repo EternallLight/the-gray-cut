@@ -21,7 +21,7 @@ from graycut.edits import EditHistory, HistoryError, load_history, replay_edits,
 from graycut.models import EditSegment
 from graycut.pipeline import AUTOSCRIPT_MD, AUTOSCRIPT_PROVENANCE
 from graycut.script_norm import normalize_script
-from graycut.sequences import MAIN, PER_SEQUENCE, TALL, load_sequences
+from graycut.sequences import MAIN, PER_SEQUENCE, SIZE_RULE, TALL, load_sequences
 from graycut.server import BUSY, INVALID_EDIT, INVALID_PARAMS, WRONG_SEQUENCE, RpcError, Server
 from graycut.trim import audit_post_edit
 from graycut.words import CorrectedWord
@@ -432,6 +432,16 @@ class SequenceServerTests(Fixture):
             self.fresh()
             wide = self.server.m_sequences_create({'name': 'Wide', 'shape': 'wide'})['sequence']
             self.assertEqual((wide['width'], wide['height']), stored)
+
+    def test_a_size_that_fits_no_layout_is_refused_and_saves_nothing(self):
+        self.ready()
+        bad = ((1440, 1080), (1080, 1080), (2160, 3840), (720, 1280), (7680, 4320), (320, 180), (1296, 729), (1920, None),
+               (None, None), (0, 0), (-1920, -1080), (1920.0, 1080.0), ('1920', '1080'), (True, True))
+        for width, height in bad:
+            with self.subTest(size=(width, height)), self.assertRaises(RpcError) as refused:
+                self.server.m_sequences_create({'name': 'Odd', 'width': width, 'height': height})
+            self.assertEqual((refused.exception.code, refused.exception.message), (INVALID_PARAMS, SIZE_RULE))
+        self.assertEqual([item['id'] for item in load_sequences(self.project)], [MAIN])
 
     def test_duplicate_replays_to_the_same_timeline_without_graphics(self):
         graphic, screen = self.root / 'graphic.mov', self.root / 'screen.mp4'

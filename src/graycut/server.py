@@ -768,14 +768,17 @@ class Server:
         return name.strip()
 
     def m_sequences_create(self, p):
-        if p.get("shape") not in ("wide", "tall"):
+        shape, size = p.get("shape"), (p.get("width"), p.get("height"))
+        if shape not in ("wide", "tall", None):
             raise RpcError(INVALID_PARAMS, "shape must be wide or tall")
+        if shape is None and not sequences.size_allowed(*size):
+            raise RpcError(INVALID_PARAMS, sequences.SIZE_RULE)
         self._sequence_name_param(p.get("name"))
         self._refuse_while_job(self._SEQUENCE_SAFE_JOBS)
         last, session = self._need_last(), self._need_session()
-        if p["shape"] == "tall":
+        if shape == "tall":
             size = sequences.TALL
-        else:
+        elif shape == "wide":
             w, h = sequence_size(last.assets, last.media.values())
             size = (w, h) if w * 9 == h * 16 else (1920, 1080)
         op = sequence_start_op(ReplayState([], [], {}), last.ctx, last.assets, last.st.script_sha,
