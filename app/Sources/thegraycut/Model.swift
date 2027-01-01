@@ -3017,6 +3017,7 @@ final class AppModel: ObservableObject {
     }
 
     func copyBrief(_ reply: BriefReply, toFolder: Bool = true) -> BriefInfo {
+        defer { if toFolder { refreshGraphicsState() } }
         let brief = URL(fileURLWithPath: reply.path)
         var url = brief, place = BriefInfo.Place.projectOnly
         if toFolder, videoFolderOnOldFlow {

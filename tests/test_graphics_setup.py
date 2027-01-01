@@ -13,6 +13,7 @@ from graycut import graphics_setup
 from graycut.graphics_render import RemotionAdapter, node_tools
 from graycut.graphics_adapter import Refused
 from graycut.graphics_run import Run, stop_group
+from graycut.section_script import document
 from test_graphics_state import notes, until
 from test_motion_graphics import aligned_server
 
@@ -110,6 +111,16 @@ class SetupTests(unittest.TestCase):
         (plain / 'transcription-dictionary.txt').write_text('Gray Cut')
         folder = Path(self.set_up(str(plain))['folder'])
         self.assertEqual([(folder / name).read_text() for name in graphics_setup.FOLDER_FILES], ['newer', 'Gray Cut'])
+
+    def test_a_script_replaced_after_the_cut_is_the_one_copied(self):
+        (self.project / 'section-script.json').write_text(json.dumps(document('new.md', '# Hook\nHello again.\n')))
+        self.assertEqual((Path(self.set_up()['folder']) / 'script.md').read_text(), '# Hook\nHello again.\n')
+        self.project = self.root / 'Linked.thegraycut'
+        shutil.copytree(self.root / 'My Video №1.thegraycut', self.project)
+        plain = self.root / 'plain'
+        plain.mkdir()
+        (plain / 'script.md').write_text('from the folder')
+        self.assertEqual((Path(self.set_up(str(plain))['folder']) / 'script.md').read_text(), 'from the folder')
 
     def test_a_failed_step_says_why_leaves_nothing_and_can_be_tried_again(self):
         for step, message in (('ci', 'The packages could not be installed.'), ('browser', 'could not be downloaded.')):

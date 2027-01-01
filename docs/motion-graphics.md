@@ -41,8 +41,10 @@ changes a folder that already exists. If one is in the way, rename it or move it
 2. Build the scenes, in one of two ways:
    - **With AI:** press **Generate Motion Graphics**. It writes the scenes and places
      drafts on the timeline.
-   - **By hand:** see [Add a scene](#add-a-scene).
-3. Press **Render All**. It renders the changed scenes in full size and places them.
+   - **By hand:** see [Add a scene](#add-a-scene). Then choose **File > Align and Render
+     Graphics** once. It renders the scenes in full size and places them.
+3. When the scenes are on the timeline, the card shows **Render All**. It renders the
+   changed scenes in full size and places them.
 
 ## Change the starter
 
@@ -102,8 +104,8 @@ graphic. Then:
    `build again`.
 4. To look at it, run `npm run scene:timing` and then `npm run stills -- SceneCheckTheSound`.
    The second command prints the paths of two pictures.
-5. When `scene:list` has nothing left to do, press **Render All** in the app. It needs every
-   planned scene.
+5. When `scene:list` has nothing left to do, choose **File > Align and Render Graphics** in
+   the app. It needs every planned scene.
 
 If a scene leaves the plan, `scene:list` prints `delete:` with its name. Delete the file and
 run `npm run scene:built` without a name.

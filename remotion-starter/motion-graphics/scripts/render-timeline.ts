@@ -49,7 +49,7 @@ const main = async () => {
       if (placed.has(seg.id)) refuse(`${seg.section}/${seg.name} changed its length, so one scene cannot be rendered alone. Render all scenes.`);
       return gap;
     }
-    if (seg.missing) refuse(`${seg.section}/${seg.name} is not built yet.`);
+    if (seg.missing) refuse(`${seg.section}/${seg.name} is not built yet. Write its file, then run npm run scene:built.`);
     return fresh && !(only && !draft) ? { seg, kind: "reuse", file, print: old.print, old } : { seg, kind: "render", file, print: prints[i] };
   });
 

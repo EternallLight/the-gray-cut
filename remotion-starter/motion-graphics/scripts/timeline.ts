@@ -25,6 +25,11 @@ export const readTiming = (): { timing: Timing; words: Word[] } => ({
 
 export const sceneFile = (section: string, name: string) => path.join(COMPOSITIONS, section, `${name}.tsx`);
 
+const isBuilt = (section: string, name: string) => {
+  const index = path.join(COMPOSITIONS, section, "index.tsx");
+  return existsSync(sceneFile(section, name)) && existsSync(index) && readFileSync(index, "utf8").includes(`"./${name}"`);
+};
+
 export const buildSegments = (timing: Timing): Segment[] => {
   const gap = { id: null, section: "", name: "", missing: false, overlay: true };
   let cursor = 0;
@@ -32,9 +37,8 @@ export const buildSegments = (timing: Timing): Segment[] => {
     if (end <= from || from < cursor) throw new Error(`${section}/${name} has no time of its own`);
     const before = from > cursor ? [{ ...gap, from: cursor, frames: from - cursor }] : [];
     cursor = end;
-    const file = sceneFile(section, name);
-    const missing = !existsSync(file);
-    const overlay = !missing && /<OverlayPlate\b/.test(readFileSync(file, "utf8"));
+    const missing = !isBuilt(section, name);
+    const overlay = !missing && /<OverlayPlate\b/.test(readFileSync(sceneFile(section, name), "utf8"));
     return [...before, { id: `${section}__${name}`, section, name, from, frames: end - from, missing, overlay }];
   });
 };
@@ -66,7 +70,7 @@ export const fingerprints = (segments: Segment[], words: Word[], scale: number):
 
 export const readPublished = (folder?: string): Map<string, Entry> => {
   if (!folder) return new Map();
-  let entries: Entry[] = [];
+  let entries: Entry[];
   try {
     entries = readJson(path.join(folder, MANIFEST)).segments;
   } catch {

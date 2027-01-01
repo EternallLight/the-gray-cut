@@ -14,6 +14,7 @@ from .ai_provider import adopt_login_shell_path
 from .graphics_adapter import Refused, open_adapter
 from .graphics_render import SLUG, TIMING_FILE, node_tools
 from .graphics_run import Failed, Run, Steps, Stopped, stop_group
+from .section_script import read_document
 
 STARTER = "remotion-starter"
 LEFT_OUT = shutil.ignore_patterns("node_modules", "out", "__pycache__", ".DS_Store")
@@ -87,6 +88,9 @@ def create(project: Path, linked: str | None, run: Run, say) -> Path:
             kept = next((folder / name for folder in (Path(linked or project), project) if (folder / name).is_file()), None)
             if kept:
                 shutil.copyfile(kept, video / name)
+        replaced = read_document(project)
+        if replaced and not (linked and (Path(linked) / "script.md").is_file()):
+            (video / "script.md").write_text(replaced["text"], encoding="utf-8")
         with tempfile.TemporaryDirectory(prefix="graycut-setup-") as tmp:
             steps = Steps(run, io.StringIO(), tmp, emit=lambda *args, **fields: None)
             where = {"cwd": staging / "motion-graphics", "env": {"PATH": path}}

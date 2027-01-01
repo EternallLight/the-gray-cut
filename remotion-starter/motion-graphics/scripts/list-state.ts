@@ -1,9 +1,8 @@
 import { execFileSync } from "node:child_process";
-import { existsSync } from "node:fs";
 import path from "node:path";
 import { parseArgs } from "node:util";
 import { VIDEO_SLUG } from "../src/videos/current-video/timing";
-import { buildSegments, DRAFT_SCALE, fingerprints, readPublished, ROOT, sceneFile } from "./timeline";
+import { buildSegments, DRAFT_SCALE, fingerprints, readPublished, ROOT } from "./timeline";
 
 const { values } = parseArgs({
   options: {
@@ -52,7 +51,7 @@ const main = () => {
         name: seg.name,
         start: seg.from,
         end: seg.from + seg.frames - 1,
-        source: existsSync(sceneFile(seg.section, seg.name)) ? "present" : "missing",
+        source: seg.missing ? "missing" : "present",
         media: !entry ? "none" : entry.print === finals[i] ? "fresh" : entry.print === drafts[i] ? "draft" : "stale",
         blocked: found.changed.includes(`${seg.section}/${seg.name}`) ? "built for an older plan; build again" : null,
         file: entry?.file ?? null,
