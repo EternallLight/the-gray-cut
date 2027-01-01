@@ -780,7 +780,7 @@ class Server:
         if p["shape"] == "tall":
             size = sequences.TALL
         else:
-            w, h = sequence_size(last.assets, last.media.values())
+            w, h = sequence_size(last.assets, self._size_media(last))
             size = (w, h) if w * 9 == h * 16 else (1920, 1080)
         op = sequence_start_op(ReplayState([], [], {}), last.ctx, last.assets, last.st.script_sha,
                                session.history.source_generation, keep_tracks=False)
@@ -800,7 +800,7 @@ class Server:
         state = replay_edits(last.base, session.history.active, replace(last.ctx, graphics=None))
         op = sequence_start_op(state, last.ctx, state.assets, last.st.script_sha,
                                session.history.source_generation, keep_tracks=True)
-        size = self._stored_size() or sequence_size(last.assets, last.media.values())
+        size = self._stored_size() or sequence_size(last.assets, self._size_media(last))
         next_id = max(session.history.next_id, *(load_history(session.project, entry["id"]).next_id
                                                  for entry in sequences.load_sequences(session.project)))
         return self._add_sequence(op, f"{item['name'][:95]} copy", size, item["captions"],
@@ -2250,6 +2250,10 @@ class Server:
         media = self._active_media()[0] if media is None else media
         media_bin = getattr(self._session, 'bin', None)
         return media if media_bin is None else visible_media(media, media_bin)
+
+    def _size_media(self, last):
+        media = getattr(last, 'media', {})
+        return (media if self._has('talking_head') else self._visible_media(media)).values()
 
     def _rebuild_after_bin_change(self, media_bin):
         self._session.bin = media_bin
@@ -4083,7 +4087,7 @@ class Server:
     def m_cut_report(self, p):
         from .cut_report import cut_report, numbers_line
         last = self._need_last()
-        if self._is_tall():
+        if self._is_tall() or not self._has('talking_head'):
             return {"items": [], "numbers": {}, "line": ""}
         project, layout = self._session.project, self._track_layout(last)
         try:
@@ -4297,7 +4301,7 @@ class Server:
             try:
                 cards = write_tracks(self._track_layout(last), last.segments, last.assets, out_xml,
                                      p.get('effect_media', []), self._cancel, log=self._progress, nests=nests,
-                                     insets=appearances, inset_crops=crops, media=getattr(last, 'media', {}).values(),
+                                     insets=appearances, inset_crops=crops, media=self._size_media(last),
                                      size=self._stored_size(), name=self._export_name(), tall=tall,
                                      captions=captions_clip or None, finishing=finishing,
                                      section_starts=starts, spans=last.span_by_id, resolve=resolve)

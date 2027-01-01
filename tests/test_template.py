@@ -128,6 +128,25 @@ class BlankTests(unittest.TestCase):
         tall, wide = (replace(entry.asset, id=name, width=w, height=h) for name, w, h in (('tall', 1080, 1920), ('wide', 1920, 1080)))
         self.assertEqual(sequence_size({'tall': tall, 'wide': wide}, [replace(entry, asset=wide)]), (1920, 1080))
 
+    def test_a_hidden_clip_does_not_decide_the_size_of_an_export_or_a_new_sequence(self):
+        self.server.m_media_add({'paths': [tiny_media(self.root, 'tall.mp4', size='36x64'), tiny_media(self.root, 'wide.mp4', size='64x36')]})
+        media = {entry.asset.filename: entry for entry in self.server._last.media.values()}
+        self.server.m_media_hide({'media_id': media['tall.mp4'].id})
+        self.edit(action='place', asset_id=media['wide.mp4'].asset.id, track_id='v1', start_frame=0)
+        root, _ = self.export()
+        self.assertEqual([root.findtext(f'.//format/samplecharacteristics/{side}') for side in ('width', 'height')], ['64', '36'])
+        for made in (self.server.m_sequences_duplicate({'id': 'main'}), self.server.m_sequences_create({'name': 'Wide', 'shape': 'wide'})):
+            self.assertEqual((made['sequence']['width'], made['sequence']['height']), (64, 36))
+
+    def test_review_shows_private_text_but_no_pacing_advice(self):
+        asset = self.add('holiday.mp4')['holiday.mp4'].asset
+        for start in (0, 1000):
+            self.edit(action='place', asset_id=asset.id, track_id='v1', start_frame=start)
+        self.server.m_screen_text_save({'asset_id': asset.id, 'source_sha256': asset.sha256, 'start_s': 0, 'end_s': 3, 'hits': [
+            {'kind': 'email', 'start_s': 1, 'end_s': 2, 'box': {'x': 0, 'y': 0, 'width': 0.5, 'height': 0.5}}]})
+        found = self.server.m_review_get({})
+        self.assertEqual(([item['key'].split(':')[0] for item in found['items']], found['cut_numbers']), (['private-text'] * 2, ''))
+
     def test_the_chat_knows_that_there_is_no_talking_head(self):
         tutorial = SimpleNamespace(_has=lambda kind: kind in template.TUTORIAL['files'], _features={'graphics_jobs', 'render_graphics'})
         self.server._features = tutorial._features
