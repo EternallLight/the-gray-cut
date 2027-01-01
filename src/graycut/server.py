@@ -428,6 +428,7 @@ class Server:
         self._graphics_state = graphics_state.Refresher(self)
         self._preview = None
         self._migration = None
+        self._setup = None
         self._builds = {}
         # method name -> (handler, is_async); handlers take a params dict
         self._methods = {
@@ -472,6 +473,7 @@ class Server:
             "graphics.preview.start": (self.m_graphics_preview_start, False),
             "graphics.preview.stop": (self.m_graphics_preview_stop, False),
             "graphics.migrate": (self.m_graphics_migrate, False),
+            "graphics.setup": (self.m_graphics_setup, False),
             "graphics.jobs": (self.m_graphics_jobs, False),
             "graphics.job.stop": (self.m_graphics_job_stop, False),
             "graphics.job.undo": (self.m_graphics_job_undo, False),
@@ -2559,6 +2561,19 @@ class Server:
                          args=(adapter, lock, brief, self._notify, after, self._migration)).start()
         return {'started': True}
 
+    def m_graphics_setup(self, p):
+        self._first_only("The motion graphics setup")
+        from .graphics_run import Run
+        from .graphics_setup import set_up
+        project = Path(self._need_session().project)
+        if self._setup is not None and self._setup[1].is_alive():
+            raise RpcError(INVALID_PARAMS, "Motion graphics are already being set up.")
+        run = Run()
+        thread = threading.Thread(target=set_up, daemon=True, args=(project, self._linked_folder(), self._notify, run))
+        self._setup = (run, thread)
+        thread.start()
+        return {'started': True}
+
     def _graphics_job_call(self, call, *args):
         from .graphics_adapter import Refused
         try:
@@ -2601,10 +2616,13 @@ class Server:
             graphics_jobs.shutdown(reason, wait_s)
         finally:
             migration, self._migration = self._migration, None
-            if migration is not None:
-                migration.stopping = True
-                if migration.proc is not None and migration.proc.poll() is None:
-                    stop_group(migration.proc)
+            (setup, thread), self._setup = self._setup or (None, None), None
+            for run in filter(None, (migration, setup)):
+                run.stopping = True
+                if run.proc is not None and run.proc.poll() is None:
+                    stop_group(run.proc)
+            if thread is not None:
+                thread.join(10)
             if self._preview is not None:
                 self._preview.stop()
                 self._preview = None
