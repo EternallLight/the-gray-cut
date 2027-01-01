@@ -23,7 +23,7 @@ export const readTiming = (): { timing: Timing; words: Word[] } => ({
   words: readJson(path.join(SHARED, "words.json")),
 });
 
-export const sceneFile = (section: string, name: string) => path.join(COMPOSITIONS, section, `${name}.tsx`);
+const sceneFile = (section: string, name: string) => path.join(COMPOSITIONS, section, `${name}.tsx`);
 
 const isBuilt = (section: string, name: string) => {
   const index = path.join(COMPOSITIONS, section, "index.tsx");
