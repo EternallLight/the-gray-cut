@@ -15,12 +15,19 @@ PER_SEQUENCE = ('edits.json', 'edits.required', 'edits.lock', 'history', 'transc
 (EDITS, EDITS_REQUIRED, EDITS_LOCK, HISTORY, EDITED_TRANSCRIPT, EDITED_SCRIPT, BROLL_RUNS, FIRST_CUT,
  COVERAGE, AI_RUNS, FEEDBACK, REVIEWED, QA_REPORT) = PER_SEQUENCE
 TALL = (1080, 1920)
+SIZE_RULE = 'Choose 1080 × 1920, or a 16:9 size from 640 × 360 to 3840 × 2160 with even sides.'
 DEFAULT = {'id': MAIN, 'name': 'Main', 'captions': {'on': False, 'style': 'default'}}
 
 
 def _check_id(sequence):
     if not isinstance(sequence, str) or not re.fullmatch(r'main|[a-f0-9]{12}', sequence):
         raise ValueError(f'Invalid sequence id: {sequence!r}')
+
+
+def size_allowed(width, height):
+    if type(width) is not int or type(height) is not int:
+        return False
+    return (width, height) == TALL or (640 <= width <= 3840 and width * 9 == height * 16 and height % 2 == 0)
 
 
 def sequence_folder(project, sequence):

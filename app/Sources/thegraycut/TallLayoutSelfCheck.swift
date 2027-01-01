@@ -39,8 +39,7 @@ private func near(_ a: CGFloat, _ b: Double) -> Bool { abs(Double(a) - b) < 1e-3
 private func isLight(_ c: [Double]) -> Bool { c.allSatisfy { $0 > 0.4 } }
 private func close(_ a: [Double], _ b: [Double], _ tolerance: Double = 0.06) -> Bool { zip(a, b).allSatisfy { abs($0 - $1) < tolerance } }
 
-let tallSelfCheckBackdrop = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
-    .deletingLastPathComponent().deletingLastPathComponent().appendingPathComponent("assets/shorts-backdrop.png").path
+let tallSelfCheckBackdrop = FileManager.default.currentDirectoryPath + "/assets/shorts-backdrop.png"
 
 @MainActor
 func runTallLayoutSelfCheck(folder: String) async -> Bool {
