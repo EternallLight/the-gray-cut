@@ -1,6 +1,7 @@
 import AppKit
 import AVFoundation
 import Combine
+import SwiftUI
 
 @MainActor
 private final class SequenceRPC {
@@ -135,7 +136,8 @@ private final class SequenceRPC {
             created += 1
             let tall = params["shape"] as? String == "tall"
             let item = method == "sequences.create"
-                ? Sequence(id: "new\(created)", name: params["name"] as? String ?? "", width: tall ? 1080 : 1920, height: tall ? 1920 : 1080)
+                ? Sequence(id: "new\(created)", name: params["name"] as? String ?? "", width: params["width"] as? Int ?? (tall ? 1080 : 1920),
+                           height: params["height"] as? Int ?? (tall ? 1920 : 1080))
                 : Sequence(id: "copy\(created)", name: "\(s.name) copy", width: s.width, height: s.height)
             sequences.append(item)
             return ["sequence": entry(item), "sequences": list()]
@@ -410,6 +412,129 @@ func runSequenceSelfCheck() async -> Bool {
               "quiet \(refusedQuietly) delete \(delete?.params ?? [:]) tabs \(model.sequenceTabs) saved \(String(describing: saved))")
     } catch {
         print("FAIL  tabs and sequence changes: \(error)")
+        ok = false
+    }
+    do {
+        let rpc = sequenceFixture()
+        let (model, _) = try await openSequenceModel(rpc, root: root, name: "Window", open: nil)
+        defer { model.teardown() }
+        let delegate = AppDelegate()
+        delegate.model = model
+        guard let item = makeMainMenu(delegate: delegate).items.compactMap(\.submenu).first(where: { $0.title == "File" })?
+            .items.first(where: { $0.title == "New Sequence…" }) else { throw AppError("File has no New Sequence…") }
+        let ready = delegate.validateMenuItem(item) && item.toolTip == nil
+        model.cameraRunning = true
+        let blocked = !delegate.validateMenuItem(item) && item.toolTip == model.sequenceBlocker && item.toolTip != nil
+        model.cameraRunning = false
+        check("File > New Sequence… is off with the + button, for the same reason", ready && blocked, "ready \(ready) blocked \(blocked)")
+
+        let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 1200, height: 800), styleMask: [.titled], backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        window.contentView = NSHostingView(rootView: RootView().environmentObject(model))
+        window.makeKeyAndOrderFront(nil)
+        defer { window.orderOut(nil) }
+        (delegate.window, delegate.welcome) = (window, NSWindow())
+        model.errorMessage = "Older message."
+        NSApp.accessibilitySetValue(true, forAttribute: NSAccessibility.Attribute(rawValue: "AXEnhancedUserInterface"))
+        NSApp.sendAction(item.action!, to: item.target, from: item)
+        try await waitForSequence("the New Sequence window") { window.attachedSheet != nil }
+        guard let sheet = window.attachedSheet, let content = sheet.contentView else { throw AppError("No New Sequence window") }
+        func controls<T: NSView>(_ type: T.Type) -> [T] {
+            var queue = [content], found: [T] = []
+            while !queue.isEmpty {
+                let view = queue.removeFirst()
+                if let match = view as? T { found.append(match) }
+                queue += view.subviews
+            }
+            return found
+        }
+        func values() -> [String] { controls(NSTextField.self).filter(\.isEditable).map(\.stringValue) }
+        try await waitForSequence("the window's fields") { values().count == 3 }
+        func press(_ title: String) -> Bool {
+            var queue = content.accessibilityChildren()?.map { $0 as AnyObject } ?? []
+            while !queue.isEmpty {
+                let element = queue.removeFirst()
+                if element.accessibilityLabel?() == title || element.accessibilityTitle?() == title, element.accessibilityPerformPress?() == true { return true }
+                queue += (element.accessibilityChildren?() ?? []).map { $0 as AnyObject }
+            }
+            return false
+        }
+        func type(_ text: String, into index: Int) {
+            sheet.makeFirstResponder(controls(NSTextField.self).filter(\.isEditable)[index])
+            let editor = sheet.firstResponder as? NSTextView
+            editor?.selectAll(nil)
+            editor?.insertText(text, replacementRange: editor!.selectedRange())
+        }
+        func popup() -> NSPopUpButton? { controls(NSPopUpButton.self).first }
+        check("the window suggests a name and the first preset's size",
+              values() == ["Sequence 4", "1920", "1080"] && popup()?.itemTitles == SequencePreset.all.map(\.id), "\(values()) \(popup()?.itemTitles ?? [])")
+        for preset in SequencePreset.all.reversed() {
+            popup()?.menu?.performActionForItem(at: popup()!.indexOfItem(withTitle: preset.id))
+            try await waitForSequence("\(preset.id) fills the size") { values() == ["Sequence 4", preset.width, preset.height] }
+        }
+        check("each preset fills in its width and height, and an older message stays", model.errorMessage == "Older message.", model.errorMessage ?? "none")
+        type("2560", into: 1)
+        try await waitForSequence("a typed size shows as Custom") { popup()?.titleOfSelectedItem == "Custom" }
+        rpc.refusals["sequences.create"] = RpcError(code: -32602, message: "Choose another size.")
+        let pressed = press("Create")
+        try await waitForSequence("the refusal") { model.errorMessage != "Older message." }
+        check("a refused size stays in the window with the engine's reason",
+              pressed && window.attachedSheet === sheet && model.errorMessage == "Could not create the sequence: Choose another size." && values()[1] == "2560",
+              "pressed \(pressed) error \(model.errorMessage ?? "none") \(values())")
+        rpc.refusals = [:]
+        type(" 1440 ", into: 2)
+        type("  Big one  ", into: 0)
+        _ = press("Create")
+        try await waitForSequence("the window to close") { !model.showNewSequence && window.attachedSheet == nil }
+        let create = rpc.requests.last { $0.method == "sequences.create" }?.params ?? [:]
+        check("Create sends the typed name and size, then opens the sequence",
+              create["width"] as? Int == 2560 && create["height"] as? Int == 1440 && create["shape"] == nil
+                && (create["name"] as? String)?.contains("Big one") == true && model.activeSequenceID.hasPrefix("new")
+                && model.timeline?.sequenceFormat.width == 2560 && model.errorMessage == nil && model.renamingSequenceID == nil,
+              "create \(create) active \(model.activeSequenceID) error \(model.errorMessage ?? "none")")
+    } catch {
+        print("FAIL  New Sequence window: \(error)")
+        ok = false
+    }
+    do {
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        let screen = root.appendingPathComponent("screen.mp4")
+        try generate(["-f", "lavfi", "-i", "color=c=white:s=640x360:r=30:d=1", "-c:v", "libx264", "-pix_fmt", "yuv420p", screen.path], screen)
+        let (bundle, meta) = try ProjectBundle.create(at: root.appendingPathComponent("Sizes.thegraycut"), scriptSource: nil, inputs: [])
+        let engine = EngineClient(), model = AppModel()
+        defer { model.teardown(); engine.terminate() }
+        try engine.start()
+        let _: Data = try await engine.call("initialize", ["engine": "local"])
+        let _: Data = try await engine.call("project.open", ["project": bundle.dir.path, "inputs": [String]()])
+        let summary = try await engine.call("align", as: AlignSummary.self)
+        model.adopt(bundle, meta)
+        model.engine = engine
+        try await model.buildReview(timeline: try await engine.call("timeline.get", as: Timeline.self), spans: [], summary: summary, using: engine)
+        model.phase = .review
+        let added = try await engine.call("media.add", ["paths": [screen.path], "role": "screencast"], as: EditResult.self)
+        for (width, height) in [(3840, 2160), (1280, 720), (1080, 1920)] {
+            guard await model.createSequence("Size \(width)", ["width": width, "height": height]) != nil else {
+                throw AppError(model.errorMessage ?? "the engine made no sequence")
+            }
+            let placed = try await engine.call("edits.apply", ["kind": "timeline_edit", "action": "place", "asset_id": added.media[0].asset.id,
+                                                               "track_id": "v2", "start_frame": 0], as: EditResult.self)
+            model.timeline = placed.timeline
+            let folder = root.appendingPathComponent("size-\(width)")
+            let jobs = [ExportKind.xml, .resolve, .mp4].map { ($0, $0.destination(in: folder, project: model.exportName)) }
+            model.runExports(jobs)
+            try await waitForSequence("the \(width)×\(height) exports", seconds: 60) { !model.isExporting }
+            guard model.exportResult == .finished(written: jobs.map(\.1), notExported: [:]) else { throw AppError("\(String(describing: model.exportResult))") }
+            let sizes = try jobs.map { kind, url -> CGSize in
+                if kind == .mp4 { return (AVURLAsset(url: url) as SyncTrackAccess).tracks(withMediaType: .video).first?.naturalSize ?? .zero }
+                let frame = "/xmeml/sequence/media/video/format/samplecharacteristics/"
+                let sides = try ["width", "height"].map { Int(try XMLDocument(contentsOf: url).nodes(forXPath: frame + $0).first?.stringValue ?? "") ?? 0 }
+                return CGSize(width: sides[0], height: sides[1])
+            }
+            check("a \(width)×\(height) sequence keeps its size in the Premiere, Resolve and MP4 files",
+                  sizes == Array(repeating: CGSize(width: width, height: height), count: 3), "\(sizes)")
+        }
+    } catch {
+        print("FAIL  exported sizes: \(error)")
         ok = false
     }
     do {

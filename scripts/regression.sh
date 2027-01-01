@@ -42,10 +42,11 @@ done
 
 echo "== native app self-checks =="
 mkdir -p /private/tmp/claude-501
-wanted() { case ${APP-1}$1 in 1*|--broll-selfcheck|--chat-selfcheck|--screen-text-selfcheck|--setup-checklist-selfcheck) ;; *) return 1 ;; esac; }
+wanted() { case ${APP-1}$1 in 1*|--broll-selfcheck|--chat-selfcheck|--screen-text-selfcheck|--sequence-selfcheck|--setup-checklist-selfcheck) ;; *) return 1 ;; esac; }
 selfcheck() { ! wanted "$1" || lockf -k -t 1800 /private/tmp/claude-501/thegraycut-selfcheck.lock ./app/.build/debug/thegraycut "$@"; }
 selfcheck --run-ownership-selfcheck
 selfcheck --edit-pipeline-selfcheck
+selfcheck --sequence-selfcheck
 RUN_FAILURE_SCRATCH=$(mktemp -d)
 cleanup_selfchecks() {
   if [ "$?" -eq 0 ]; then rm -rf "$RUN_FAILURE_SCRATCH"; else echo "Native selfcheck evidence kept at $RUN_FAILURE_SCRATCH"; fi

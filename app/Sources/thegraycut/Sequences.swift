@@ -300,19 +300,28 @@ extension AppModel {
         saveOpenSequences()
     }
 
-    func createSequence(tall: Bool) async {
-        if let blocker = sequenceBlocker { errorMessage = "Could not create the sequence: \(blocker)"; return }
-        guard let engine else { return }
+    var newSequenceName: String {
         let names = Set(sequences.map(\.name))
-        let number = ((sequences.count + 1)...).first { !names.contains("Sequence \($0)") }!
+        return "Sequence \(((sequences.count + 1)...).first { !names.contains("Sequence \($0)") }!)"
+    }
+
+    func createSequence(tall: Bool) async {
+        if let id = await createSequence(newSequenceName, ["shape": tall ? "tall" : "wide"]) { renamingSequenceID = id }
+    }
+
+    func createSequence(_ name: String, _ size: [String: Any]) async -> String? {
+        if let blocker = sequenceBlocker { errorMessage = "Could not create the sequence: \(blocker)"; return nil }
+        guard let engine else { return nil }
         do {
-            let created = try await engine.call("sequences.create", ["name": "Sequence \(number)", "shape": tall ? "tall" : "wide"],
-                                                as: SequenceCreated.self)
+            let created = try await engine.call("sequences.create", size.merging(["name": name]) { $1 }, as: SequenceCreated.self)
             await refreshSequences()
-            guard self.engine === engine else { return }
+            guard self.engine === engine else { return nil }
             await openSequenceTab(created.sequence.id)
-            renamingSequenceID = created.sequence.id
-        } catch { showError("Could not create the sequence: \(error)", from: engine) }
+            return created.sequence.id
+        } catch {
+            showError("Could not create the sequence: \(error)", from: engine)
+            return nil
+        }
     }
 
     func duplicateActiveSequence() async {
@@ -350,6 +359,77 @@ extension AppModel {
             await refreshSequences()
             if !deleted.warnings.isEmpty { showError("Deleted, but: \(deleted.warnings.joined(separator: " "))", from: engine) }
         } catch { showError("Could not delete the sequence: \(error)", from: engine) }
+    }
+}
+
+struct SequencePreset: Identifiable {
+    let id: String
+    let width: String
+    let height: String
+
+    static let all = [SequencePreset(id: "Wide 1080p", width: "1920", height: "1080"),
+                      SequencePreset(id: "Wide 4K", width: "3840", height: "2160"),
+                      SequencePreset(id: "Tall 1080 × 1920", width: "1080", height: "1920")]
+}
+
+struct NewSequenceSheet: View {
+    @EnvironmentObject private var model: AppModel
+    @Environment(\.dismiss) private var dismiss
+    @State var name: String
+    @State private var width = SequencePreset.all[0].width
+    @State private var height = SequencePreset.all[0].height
+    @State private var creating = false
+    @State private var refused = false
+
+    private var preset: Binding<String?> {
+        Binding(get: { SequencePreset.all.first { $0.width == width && $0.height == height }?.id },
+                set: { id in
+                    guard let picked = SequencePreset.all.first(where: { $0.id == id }) else { return }
+                    (width, height) = (picked.width, picked.height)
+                })
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 16) {
+            Text("New Sequence").font(.system(size: 18, weight: .bold))
+            TextField("Name", text: $name).textFieldStyle(GCFieldStyle())
+            Picker("Preset", selection: preset) {
+                ForEach(SequencePreset.all) { Text($0.id).tag(Optional($0.id)) }
+                if preset.wrappedValue == nil { Text("Custom").tag(String?.none) }
+            }
+            HStack(spacing: 10) {
+                TextField("Width", text: $width).textFieldStyle(GCFieldStyle())
+                Text("×").foregroundColor(GC.muted)
+                TextField("Height", text: $height).textFieldStyle(GCFieldStyle())
+            }
+            Text("Wide sequences are 16:9 with even sides, from 640 × 360 to 3840 × 2160. Tall sequences are always 1080 × 1920.")
+                .font(.caption).foregroundColor(GC.muted).fixedSize(horizontal: false, vertical: true)
+            if refused { ErrorNotice(inSheet: true) }
+            HStack {
+                Button("Cancel") { clearRefusal(); dismiss() }.keyboardShortcut(.cancelAction).disabled(creating)
+                Spacer()
+                Button("Create") {
+                    creating = true
+                    clearRefusal()
+                    Task {
+                        refused = await model.createSequence(name, ["width": number(width), "height": number(height)]) == nil
+                        creating = false
+                        if !refused { dismiss() }
+                    }
+                }
+                .buttonStyle(GCButtonStyle(variant: .primary)).keyboardShortcut(.defaultAction)
+                .disabled(creating || name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+            }
+        }
+        .padding(28).frame(width: 460).foregroundColor(GC.text).background(GC.surface)
+        .buttonStyle(GCButtonStyle())
+    }
+
+    private func number(_ text: String) -> Int { Int(text.trimmingCharacters(in: .whitespacesAndNewlines)) ?? 0 }
+
+    private func clearRefusal() {
+        if refused { model.errorMessage = nil }
+        refused = false
     }
 }
 

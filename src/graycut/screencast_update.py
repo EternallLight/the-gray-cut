@@ -396,7 +396,7 @@ def validate_update(op):
             raise ValueError('Invalid screencast update reason')
 
 
-def apply_update(layout, overlays, op, assets, timebase, media):
+def apply_update(layout, overlays, op, assets, timebase, media, frame_size=None):
     validate_update(op)
     eligible = {i for c in screencast_clips(layout, overlays, media) for i in [c['id'], *c['audio']]}
     moves = {m['clip_id']: m for m in op['moves']}
@@ -444,7 +444,7 @@ def apply_update(layout, overlays, op, assets, timebase, media):
     result['removed'] = sorted(set(result.get('removed', [])) | removals |
                                {identity for identity, pieces in trims.items() if not pieces})
     _check_locked(layout, result)
-    validate_layout(result, assets, timebase, media)
+    validate_layout(result, assets, timebase, media, frame_size)
     return result, list(overlays)
 
 
@@ -455,11 +455,11 @@ def _check_locked(before, after):
             raise ValueError(f'{label(before["tracks"], item)} is locked. Unlock it to edit its clips.')
 
 
-def replay_update(layout, segs, overlays, op, assets, timebase, media):
+def replay_update(layout, segs, overlays, op, assets, timebase, media, frame_size=None):
     from .tracks import default_layout, follow_fades, project_layout, sync_layout
     validate_update(op)
     original = layout
-    layout, overlays = apply_update(layout, overlays, {**op, 'effects': []}, assets, timebase, media)
+    layout, overlays = apply_update(layout, overlays, {**op, 'effects': []}, assets, timebase, media, frame_size)
     if layout is not None:
         segs, overlays = project_layout(layout, deepcopy(segs), overlays)
         follow_fades(layout, default_layout(segs, overlays, assets, timebase))
@@ -481,7 +481,7 @@ def replay_update(layout, segs, overlays, op, assets, timebase, media):
         overlays = [replace(c, effects=deepcopy(mirrors[c.clip_id]['effects']),
                             talking_head=mirrors[c.clip_id]['talking_head']) if c.clip_id in mirrors else c for c in overlays]
         _check_locked(original, layout)
-        validate_layout(layout, assets, timebase, media)
+        validate_layout(layout, assets, timebase, media, frame_size)
     else:
         overlays = [replace(c, **{k: deepcopy(v) for k, v in effects.get('overlay:'+c.clip_id, {}).items()
                                  if k != 'clip_id'}) for c in overlays]

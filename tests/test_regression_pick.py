@@ -6,7 +6,8 @@ import unittest
 from pathlib import Path
 
 SCRIPT = Path(__file__).resolve().parents[1] / 'scripts' / 'regression.sh'
-ENGINE_CHECKS = ['--screen-text-selfcheck', '--broll-selfcheck', '--chat-selfcheck', '--setup-checklist-selfcheck']
+ENGINE_CHECKS = ['--screen-text-selfcheck', '--broll-selfcheck', '--chat-selfcheck', '--sequence-selfcheck',
+                 '--setup-checklist-selfcheck']
 
 
 class RegressionPickTest(unittest.TestCase):

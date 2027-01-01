@@ -145,7 +145,7 @@ class TallServerTests(Fixture):
             scale, cx, cy = with_motion(rest, ATTENTION, clip['motion'])
             return tuple(round(c + scale * (a - r) / rest[0], 6) for c, a, r in zip((cx, cy), ATTENTION, rest[1:]))
         draft = chat._Draft(self.server, last, self.server._session)
-        chat._do_set(draft, {'do': 'set', 'clip_id': placed, 'x': 500, 'y': 400, 'scale': 80}, turn, last)
+        chat._do_set(draft, {'do': 'set', 'clip_id': placed, 'x': 500, 'y': 400, 'scale': 20}, turn, last)
         clip = next(c for c in draft.layout['clips'] if c['id'] == placed)
         self.assertEqual(drawn(clip), (500, 400))
         rows = chat._clip_rows(draft.layout, 0, 60, last.assets, chat._size(last), last.segments,

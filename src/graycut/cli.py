@@ -58,7 +58,7 @@ def main(argv: list[str] | None = None) -> int:
     r.add_argument("--project", required=True,
                    help="bundle dir with the warm cache from `align` (reuses ASR/MFA)")
 
-    s = sub.add_parser("serve", help="JSON-RPC 2.0 server over stdio (app shell backend, D8)")
+    s = sub.add_parser("serve", help="JSON-RPC 2.0 server over stdio (used by the app)")
     s.add_argument("--model", default=TURBO, help="default MLX Whisper HF repo")
     s.add_argument("--engine", default=DEFAULT_ENGINE,
                    help=f"transcription engine the server starts on (default: "

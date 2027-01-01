@@ -276,6 +276,7 @@ final class AppModel: ObservableObject {
     }
     @Published var showCoverageSheet = false
     @Published var showShortsSheet = false
+    @Published var showNewSequence = false
     let shortsFinder = ShortsFinder()
     let shortsBuilder = ShortsBuilder()
     var shortsBuildTask: Task<Void, Never>?
@@ -3415,6 +3416,7 @@ final class AppModel: ObservableObject {
         shortsBuilder.clearResults()
         shortsFinder.reset()
         showShortsSheet = false
+        showNewSequence = false
         movieExportTask?.cancel()
         cancelGraphicsRun()
         if !keepPreview {

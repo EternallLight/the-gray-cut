@@ -1,0 +1,109 @@
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+  pull_request:
+    paths:
+      - .github/workflows/release.yml
+      - Makefile
+      - app/Package.swift
+      - pyproject.toml
+      - scripts/make-app.sh
+      - uv.lock
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  build:
+    runs-on: xcode-27
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Check that the tag matches the version
+        if: github.event_name == 'push'
+        run: |
+          version="$(sed -n 's/^version = "\(.*\)"/\1/p' pyproject.toml)"
+          if [ "$GITHUB_REF_NAME" != "v$version" ]; then
+            echo "::error::The tag is $GITHUB_REF_NAME but the version in pyproject.toml is $version"
+            exit 1
+          fi
+
+      - name: Import the signing certificate
+        env:
+          CERTIFICATE: ${{ secrets.SIGNING_CERTIFICATE_P12 }}
+          CERTIFICATE_PASSWORD: ${{ secrets.SIGNING_CERTIFICATE_PASSWORD }}
+        run: |
+          if [ -z "$CERTIFICATE" ]; then
+            [ "$GITHUB_EVENT_NAME" != push ] || { echo "::error::A release needs the signing certificate"; exit 1; }
+            echo "No certificate here, so this build gets an ad-hoc signature"
+            exit 0
+          fi
+          keychain="$RUNNER_TEMP/signing.keychain-db"
+          keychain_password="$(uuidgen)"
+          security create-keychain -p "$keychain_password" "$keychain"
+          security set-keychain-settings "$keychain"
+          security unlock-keychain -p "$keychain_password" "$keychain"
+          base64 --decode <<< "$CERTIFICATE" > "$RUNNER_TEMP/certificate.p12"
+          security import "$RUNNER_TEMP/certificate.p12" -k "$keychain" -P "$CERTIFICATE_PASSWORD" -x -T /usr/bin/codesign
+          rm "$RUNNER_TEMP/certificate.p12"
+          security set-key-partition-list -S apple-tool:,apple: -s -k "$keychain_password" "$keychain" > /dev/null
+          security list-keychains -d user -s "$keychain" login.keychain-db
+          echo "CODESIGN_IDENTITY=The Gray Cut" >> "$GITHUB_ENV"
+
+      - name: Build
+        run: |
+          pipx install uv==0.11.8
+          make build
+          mv "dist/The Gray Cut.dmg" dist/The-Gray-Cut.dmg
+          ls -lh dist/The-Gray-Cut.dmg
+          df -h /
+
+      - name: Check the app inside the .dmg
+        run: |
+          hdiutil attach -readonly -nobrowse -mountpoint "$RUNNER_TEMP/dmg" dist/The-Gray-Cut.dmg
+          app="$RUNNER_TEMP/dmg/The Gray Cut.app"
+          codesign --verify --deep --strict --verbose=2 "$app"
+          codesign --display --verbose=2 "$app"
+          if grep -rlF -e "$GITHUB_WORKSPACE" -e "$HOME/.local/share/uv" "$app"; then
+            echo "::error::The files above hold a path of the build machine"
+            exit 1
+          fi
+          "$app/Contents/MacOS/thegraycut" --track-snap-selfcheck
+          cd /
+          printf '%s\n' '{"jsonrpc":"2.0","id":1,"method":"initialize"}' '{"jsonrpc":"2.0","id":2,"method":"shutdown"}' \
+            | "$app/Contents/Resources/engine/python/bin/python3.12" -m graycut.cli serve | grep '"serverInfo"'
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: The-Gray-Cut
+          path: dist/The-Gray-Cut.dmg
+          if-no-files-found: error
+          retention-days: 3
+          compression-level: 0
+
+  release:
+    if: github.event_name == 'push'
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      actions: read
+      contents: write
+    steps:
+      - name: Create the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          gh run download "$GITHUB_RUN_ID" --name The-Gray-Cut
+          gh release create "$GITHUB_REF_NAME" The-Gray-Cut.dmg --verify-tag --title "The Gray Cut ${GITHUB_REF_NAME#v}" --generate-notes \
+            --notes "First time? [macOS blocks the app once](https://github.com/$GH_REPO/blob/main/docs/install.md)."
