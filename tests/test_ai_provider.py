@@ -11,7 +11,7 @@ from pathlib import Path
 from unittest.mock import patch
 
 from graycut.ai_provider import (
-    ProviderError, _signal_groups, _validate_codex_protocol, _worker_process_groups, preflight, run_provider,
+    ProviderError, _signal_groups, _validate_codex_protocol, _worker_process_groups, detect, preflight, run_provider, signed_in,
 )
 
 
@@ -270,6 +270,24 @@ class ProtocolCompatibilityTests(unittest.TestCase):
                                     text=True, check=True).stdout
         found = json.loads(output)
         self.assertEqual((found['path'], found['version']), (str(bin_dir / 'codex'), '1.2.3'))
+
+    def test_sign_in_state_is_only_claimed_when_the_tool_reports_it(self):
+        cases = [('claude', '2.1.358', 'exit 0', True),
+                 ('claude', '2.1.358', """echo '{ "loggedIn": false }'; exit 1""", False),
+                 ('claude', '2.1.358', 'echo crash; exit 1', None),
+                 ('claude', '2.1.40', 'touch "$0.asked"; exit 0', None),
+                 ('codex', '0.178.0', 'exit 0', True),
+                 ('codex', '0.178.0', 'echo "Not logged in" >&2; exit 1', False),
+                 ('codex', '0.178.0', 'echo "Error loading configuration" >&2; exit 1', None)]
+        with tempfile.TemporaryDirectory() as folder:
+            for number, (provider, version, answer, expected) in enumerate(cases):
+                tool = Path(folder) / f'{provider}{number}'
+                tool.write_text(f'#!/bin/sh\n[ "$1" = --version ] && echo {version} && exit\n{answer}\n')
+                tool.chmod(0o755)
+                with self.subTest(provider=provider, answer=answer):
+                    self.assertIs(signed_in(detect(provider, str(tool))), expected)
+                    self.assertFalse(Path(f'{tool}.asked').exists())
+        self.assertIsNone(signed_in({'provider': 'claude', 'path': None, 'version': None}))
 
     def test_additive_protocol_updates_pass_and_missing_capabilities_fail(self):
         schemas = {

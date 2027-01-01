@@ -1530,8 +1530,8 @@ final class AppModel: ObservableObject {
                                             as: InitInfo.self)
             guard self.engine === engine else { return }
             engine.transcriptionKey = ini.engine.requiresApiKey ? TranscriptionKey(engine: selected) : nil
-            if ini.tools.ffmpeg == nil || ini.tools.ffprobe == nil {
-                throw AppError("ffmpeg/ffprobe not found. Install with:  brew install ffmpeg")
+            guard ini.tools.missing.isEmpty else {
+                throw AppError("The app needs \(ini.tools.missing.joined(separator: " and ")). Help ▸ Setup Checklist shows what to do.")
             }
             var openParams: [String: Any] = ["project": bundle.dir.path,
                                              "inputs": inputs.map { $0.path }]

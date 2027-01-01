@@ -299,6 +299,10 @@ if arguments.contains("--export-folder-selfcheck") {
     Task { @MainActor in exit(await runExportFolderSelfCheck() ? 0 : 1) }
     RunLoop.main.run()
 }
+if let i = arguments.firstIndex(of: "--setup-checklist-selfcheck"), i + 1 < arguments.count {
+    Task { @MainActor in exit(await runSetupChecklistSelfCheck(arguments[i + 1]) ? 0 : 1) }
+    RunLoop.main.run()
+}
 if arguments.contains("--drive") {
     guard runExportSelfCheck() else { exit(1) }
     guard MainActor.assumeIsolated({ runWordSelfCheck() }) else { exit(1) }
@@ -444,6 +448,7 @@ func makeMainMenu(delegate: AppDelegate) -> NSMenu {
     let keysItem = helpMenu.addItem(withTitle: "Keyboard Shortcuts",
                                     action: #selector(AppDelegate.showShortcuts), keyEquivalent: "")
     keysItem.target = delegate
+    helpMenu.addItem(withTitle: "Setup Checklist", action: #selector(AppDelegate.showSetupChecklist), keyEquivalent: "").target = delegate
     let helpTop = NSMenuItem(); helpTop.submenu = helpMenu; main.addItem(helpTop)
     app.helpMenu = helpMenu
 
@@ -454,6 +459,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
     var model: AppModel!            // built in didFinishLaunching (a @MainActor context)
     var window: NSWindow!
     var welcome: NSWindow!
+    lazy var checklist = MainActor.assumeIsolated { SetupChecklist() }
+    // A panel never keeps the app open after the last window closes.
+    private(set) lazy var checklistWindow: NSPanel = {
+        let panel = NSPanel(contentViewController: NSHostingController(rootView: SetupChecklistView(
+            checklist: checklist, done: { [unowned self] in checklistWindow.close() })))
+        panel.styleMask = [.titled, .closable]
+        panel.title = "Setup Checklist"
+        panel.isReleasedWhenClosed = false
+        panel.hidesOnDeactivate = false
+        return panel
+    }()
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         let model = AppModel()
@@ -481,6 +497,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
         welcome.center()
         welcome.makeKeyAndOrderFront(nil)
         NSApp.activate(ignoringOtherApps: true)
+        Task { @MainActor in
+            guard await checklist.needsAttentionOnStart() else { return }
+            centerChecklist()
+            checklistWindow.makeKeyAndOrderFront(nil)
+        }
 
         // Clicking outside a focused text field ends editing, so space regains
         // its play/pause role — SwiftUI never drops focus on its own here.
@@ -509,6 +530,20 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
     @objc func showHelp() {
         MainActor.assumeIsolated { model.openHelp(.overview) }
         showMain()
+    }
+
+    @objc func showSetupChecklist() {
+        centerChecklist()
+        checklistWindow.makeKeyAndOrderFront(nil)
+        Task { @MainActor in
+            await checklist.check()
+            centerChecklist()
+        }
+    }
+
+    private func centerChecklist() {
+        checklistWindow.layoutIfNeeded()
+        checklistWindow.center()
     }
 
     @objc func showShortcuts() {

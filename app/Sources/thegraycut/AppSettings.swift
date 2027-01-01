@@ -81,6 +81,7 @@ final class AppSettings: ObservableObject {
     @Published var focuseeFolder: String { didSet { defaults.set(focuseeFolder, forKey: "focuseeFolder") } }
 
     var mediaListParams: [String: Any] { ["focusee_folder": focuseeFolder] }
+    var aiExecutables: [String: String] { aiExecutable.isEmpty ? [:] : [aiProvider: aiExecutable] }
 
     @Published var shortsCaptionFont: String { didSet { defaults.set(shortsCaptionFont, forKey: AppSettings.shortsCaptionFontKey) } }
     @Published var shortsSpokenColor: String { didSet { defaults.set(shortsSpokenColor, forKey: AppSettings.shortsSpokenColorKey) } }
