@@ -1336,6 +1336,7 @@ struct SourcePreview: Identifiable {
     let url: URL
     let at: Double
     let text: String
+    var plays = false
 }
 
 struct SourcePreviewSheet: View {
@@ -1364,6 +1365,7 @@ struct SourcePreviewSheet: View {
             let p = AVPlayer(playerItem: AVPlayerItem(asset: asset))
             cueTime = sourceTime(CMTime(seconds: preview.at, preferredTimescale: 600), in: asset)
             p.seek(to: cueTime)
+            if preview.plays { p.play() }
             player = p
         }
         .onDisappear { player?.pause() }

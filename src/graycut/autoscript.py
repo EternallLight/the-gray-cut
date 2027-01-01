@@ -12,7 +12,7 @@ from itertools import groupby
 
 from rapidfuzz import fuzz
 
-from .models import Asset, Attempt, ScriptToken, Sentence, SpokenToken, normalize
+from .models import Asset, Attempt, EditSegment, ScriptToken, Sentence, SpokenToken, normalize
 from .reconciler import FILLERS, START_MIN
 from .script_norm import _COMMENT, _SKIP_SECTION, MD_LEADERS
 
@@ -487,25 +487,27 @@ def left_out_notes(markdown: str, spoken_by_asset: dict[str, list[SpokenToken]],
     return [{**n, "sha": shas[n["asset_id"]]} for n in left_out]
 
 
-EXTRA_LINE_MIN_WORDS = 4
-_RETAKE_TALK = re.compile(r"\blet me\b.*\b(again|over|one more time)\b")
+EXTRA_LINE_MIN_WORDS = 3
+_RETAKE_TALK = re.compile(r"\b(?:let me(?: \S+){0,5}? )?(?:again|start over|one more time)\b")
 
 
 def extra_line_notes(spoken_by_asset: dict[str, list[SpokenToken]], assets: list[Asset],
                      spans: Iterable[Sentence], tokens: list[ScriptToken],
-                     attempts: list[Attempt]) -> list[dict]:
+                     attempts: list[Attempt], cut: list[EditSegment]) -> list[dict]:
     scripted = [{w for t in tokens[s.lo:s.hi] for form in t.match_forms for w in form} for s in spans]
     if not scripted:
         return []
     read = {(a.asset_id, i) for a in attempts for i in range(a.spoken_lo, a.spoken_hi)}
+    clips = {a.id: [(s.source_in_s, s.source_out_s) for s in cut if s.asset_id == a.id] for a in assets}
     shas = {a.id: a.sha256 for a in assets}
+    plays = lambda t: any(lo <= (t.start + t.end) / 2 < hi for lo, hi in clips[t.asset_id])
     notes: list[dict] = []
-    for sentence in _derive(spoken_by_asset, assets)[0]:
-        for was_read, group in groupby(sentence, key=lambda t: (t.asset_id, t.idx) in read):
+    for sentence in (s for a in assets for s in clean_sentences(split_sentences(spoken_by_asset.get(a.id, [])))):
+        for played, group in groupby(sentence, key=plays):
             said = list(group)
-            content = _content(said)
-            if (was_read or min(len(set(content) - line) for line in scripted) < EXTRA_LINE_MIN_WORDS
-                    or _RETAKE_TALK.search(" ".join(content))):
+            unread = " ".join(_content([t for t in said if (t.asset_id, t.idx) not in read]))
+            new = set(_RETAKE_TALK.sub("", unread).split())
+            if played or min(len(new - line) for line in scripted) < EXTRA_LINE_MIN_WORDS:
                 continue
             asset_id, start, end, lo, hi = said[0].asset_id, said[0].start, said[-1].end, said[0].idx, said[-1].idx + 1
             last = notes[-1] if notes else None
@@ -516,7 +518,18 @@ def extra_line_notes(spoken_by_asset: dict[str, list[SpokenToken]], assets: list
             else:
                 notes.append({**asdict(DerivedNote("extra_line", asset_id, start, end, _words(said))),
                               "words": [_middles(said)], "lo": lo, "hi": hi, "sha": shas[asset_id]})
-    return notes
+    texts = [[normalize(w) for w in n["reason"].split()] for n in notes]
+
+    def order(i: int) -> tuple[float, int]:
+        note = notes[i]
+        gaps = (max(lo - note["end"], note["start"] - hi, 0) for lo, hi in clips[note["asset_id"]])
+        return min(gaps, default=float("inf")), -i
+
+    kept: list[int] = []
+    for i in sorted(range(len(notes)), key=order):
+        if all(_similarity(texts[i], texts[k]) < REPEAT_SIMILARITY for k in kept):
+            kept.append(i)
+    return [notes[i] for i in sorted(kept)]
 
 
 def anchor_spans(markdown: str, tokens: list[ScriptToken],

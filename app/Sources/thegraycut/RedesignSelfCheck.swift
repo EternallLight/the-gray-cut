@@ -514,6 +514,7 @@ private func extraLineSelfCheck() -> Bool {
     func plays() -> Bool {
         defer { model.sourcePreview = nil }
         return model.sourcePreview?.url == take && model.sourcePreview?.at == 39.5 && model.sourcePreview?.text == words
+            && model.sourcePreview?.plays == true
     }
     do {
         let host = try shown(canPutBack: true)

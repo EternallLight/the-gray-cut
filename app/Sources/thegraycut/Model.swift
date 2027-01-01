@@ -960,14 +960,14 @@ final class AppModel: ObservableObject {
     }
 
     func hear(_ item: ReviewItem) {
-        if let take = item.assetId, let at = item.sourceS { previewTake(take, at: at, text: item.text) }
+        if let take = item.assetId, let at = item.sourceS { previewTake(take, at: at, text: item.text, plays: true) }
     }
 
-    private func previewTake(_ assetId: String, at seconds: Double, text: String) {
+    private func previewTake(_ assetId: String, at seconds: Double, text: String, plays: Bool = false) {
         guard let url = inputURLs.first(where: { $0.deletingPathExtension().lastPathComponent == assetId })
                 ?? timeline?.assets[assetId].map({ URL(fileURLWithPath: $0.path) }) else { return }
         pausePlayback()
-        sourcePreview = SourcePreview(url: url, at: seconds, text: text)
+        sourcePreview = SourcePreview(url: url, at: seconds, text: text, plays: plays)
     }
 
     func chatPictureFile(_ assetId: String) -> (path: String, name: String, width: Int, height: Int)? {

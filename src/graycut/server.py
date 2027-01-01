@@ -3727,9 +3727,9 @@ class Server:
             note = next((n for n in self._script_notes() if n.get('kind') == 'extra_line' and review.note_key(n) == op.get('key')), None)
             if note is None:
                 raise RpcError(INVALID_EDIT, 'This line is not in the Review list any more.')
-            op = put_back_op(note, last.segments, last.ctx)
+            op = put_back_op(note, self._track_layout(last), last.ctx, s.history.next_id)
             if op is None:
-                raise RpcError(INVALID_EDIT, 'This line cannot go back: it already plays, or no clip of its take is left in the cut.')
+                raise RpcError(INVALID_EDIT, 'This line cannot go back: it already plays, or no clip of its take is left on V1.')
         if op.get('kind') in {'overlay_move', 'overlay_trim', 'overlay_speed'} and (getattr(last, 'layout', None) is not None or op.get('track_edit')):
             target_id = 'overlay:' + str(op.get('clip_id', ''))
             if any(c['id'] == target_id for c in self._track_layout(last)['clips']):
@@ -4115,7 +4115,7 @@ class Server:
         if not hasattr(last, "extra_lines"):
             ctx = last.ctx
             last.extra_lines = extra_line_notes(ctx.spoken_by_asset, last.st.assets, ctx.span_by_id.values(), ctx.tokens,
-                                                ctx.attempts)
+                                                ctx.attempts, last.base)
         return last.extra_lines
 
     def m_review_mark(self, p):

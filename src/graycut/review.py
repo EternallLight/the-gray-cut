@@ -90,9 +90,10 @@ def assemble(segments: list[dict], spans: list[dict], edit_log: list[dict],
     span_text = {sp["span_id"]: sp.get("text", "") for sp in spans}
     items: list[dict] = []
 
-    def add(key, kind, text, detail, span_id=None, at_s=None):
-        items.append({"key": key, "kind": kind, "span_id": span_id, "at_s": at_s,
-                      "text": text, "detail": detail, "reviewed": key in reviewed})
+    def add(key, kind, text, detail, span_id=None, at_s=None, **more):
+        if all(item["key"] != key for item in items):
+            items.append({"key": key, "kind": kind, "span_id": span_id, "at_s": at_s,
+                          "text": text, "detail": detail, "reviewed": key in reviewed, **more})
 
     covered = set()
     for s in segments:
@@ -157,17 +158,14 @@ def assemble(segments: list[dict], spans: list[dict], edit_log: list[dict],
         if kind == "extra-line":
             if _heard_at(segments, n) is None:
                 add(note_key(n), kind, n["reason"], f"Take {aid}, {_clock(start)} to {_clock(n['end'])}. "
-                    "Not in the script, so it was left out.")
-                items[-1].update(asset_id=aid, source_s=start,
-                                 can_put_back=any(s.get("asset_id") == aid for s in segments))
+                    "Not in the script, so it was left out.", asset_id=aid, source_s=start,
+                    can_put_back=any(s.get("asset_id") == aid for s in segments))
             continue
         text, detail = f"take {aid} · {start:.1f}–{n.get('end', 0.0):.1f}s", n.get("reason", "")
         at = _heard_at(segments, n) if kind == "left-out" else _note_at(segments, n)
         if kind == "left-out":
             text, detail = detail, text + ("" if at is None else " · plays in the cut")
-        add(note_key(n), kind, text, detail, None, at)
-        if kind == "left-out":
-            items[-1]["ids"] = n.get("ids", [])
+        add(note_key(n), kind, text, detail, None, at, **({"ids": n.get("ids", [])} if kind == "left-out" else {}))
 
     for hit in private_text:
         add(hit["key"], "private-text", KINDS[hit["kind"]],

@@ -33,7 +33,7 @@ from copy import copy, deepcopy
 from dataclasses import asdict, dataclass, field, replace
 from pathlib import Path
 
-from .models import Attempt, EditSegment, Sentence, SpokenToken, speech_segments
+from .models import Attempt, EditSegment, Sentence, SpokenToken
 from .sequences import AI_RUNS, EDITS, EDITS_LOCK, EDITS_REQUIRED, HISTORY, MAIN, sequence_path
 from .store import atomic_write
 from .timeutil import snap
@@ -414,30 +414,45 @@ def validate_group(op):
             validate_overlay_operation({**inner, 'id': 1})
 
 
-def put_back_op(note, segs, ctx):
-    asset_id = note["asset_id"]
-    line = build_segment(asset_id, Sentence(0, 0, 0, 0), ctx.spoken_by_asset[asset_id], note["lo"], note["hi"], 1.0,
+def put_back_op(note, layout, ctx, op_id):
+    asset_id, timebase, spoken = note["asset_id"], ctx.timebase, ctx.spoken_by_asset[note["asset_id"]]
+    duration = ctx.assets[asset_id].duration_s
+    line = build_segment(asset_id, Sentence(0, 0, 0, 0), spoken, note["lo"], note["hi"], 1.0,
                          ctx.assets, regions=ctx.regions_by_asset.get(asset_id))
-    lo, hi = line.source_in_s, line.source_out_s
-    reach = []
-    for s in speech_segments(segs):
-        if s.asset_id != asset_id:
-            continue
-        if s.source_in_s + s.source_out_s < lo + hi:
-            reach.append((lo - s.source_out_s, s.seg_id, "out", hi - s.source_out_s, s.source_out_s, lo, s.timeline_speed))
-        else:
-            reach.append((s.source_in_s - hi, s.seg_id, "in", s.source_in_s - lo, hi, s.source_in_s, s.timeline_speed))
-    if not reach:
+    # Transcript times drift, and Review counts a word by its middle.
+    first, last = ((spoken[i].start + spoken[i].end) / 2 for i in (note["lo"], note["hi"] - 1))
+    lo, hi = min(line.source_in_s, first - 1 / timebase), max(line.source_out_s, last + 1 / timebase)
+    clips = [c for c in layout["clips"] if c["asset_id"] == asset_id and c["kind"] == "video" and c["origin_kind"] == "segment"]
+    before = [c for c in clips if c["source_in_s"] + c["source_out_s"] < lo + hi]
+    after = [c for c in clips if c["source_in_s"] + c["source_out_s"] >= lo + hi]
+    floor = max((c["source_out_s"] for c in before), default=0)
+    ceiling = min((c["source_in_s"] for c in after), default=duration)
+    lo, hi = (round(t * timebase) / timebase for t in (max(lo, floor), min(hi, ceiling)))
+    main = {t["id"] for t in layout["tracks"] if t["required"]}
+    near = [(lo - c["source_out_s"], c, "out") for c in before if c["track_id"] in main]
+    near += [(c["source_in_s"] - hi, c, "in") for c in after if c["track_id"] in main]
+    if not near or lo >= hi:
         return None
-    hole, seg_id, edge, grow, start, end, speed = min(reach)
-    if grow * ctx.timebase < 1:
-        return None
-    ops = [{"kind": "adjust", "seg_id": seg_id, "edge": edge, "delta_ms": grow * 1000 * (1 if edge == "out" else -1)}]
-    if hole * ctx.timebase / speed >= 2:
-        ops.append({"kind": "timeline_edit", "action": "batch", "steps": [
-            {"action": "ripple_delete", "clip_id": "segment:" + seg_id, "asset_id": asset_id,
-             "source_in_s": start, "source_out_s": end}]})
-    return {"kind": "group", "footprint": True, "ops": ops}
+    gap, clip, edge = min(near, key=lambda n: n[0])
+    seg_id, frame, out = clip["origin_id"], clip["speed"] / timebase, edge == "out"
+    adjust = lambda seg_id, edge, seconds: {"kind": "adjust", "seg_id": seg_id, "edge": edge, "delta_ms": seconds * 1000}
+    grow = lambda seg_id, seconds: adjust(seg_id, edge, seconds if out else -seconds)
+    if gap < 2 * frame:
+        return {"kind": "group", "footprint": True, "ops": [grow(seg_id, gap + hi - lo)]}
+    # A clip moved to another track can block the growth.
+    blocked = floor > clip["source_out_s"] if out else ceiling < clip["source_in_s"]
+    at = clip["start_frame"] + (clip["duration_frames"] - blocked if out else 1)
+    both = [c["id"] for c in layout["clips"] if c["id"] in (clip["id"], "audio:" + clip["id"])]
+    new_id = f"{seg_id}:{op_id}g1.0"
+    old_part, line_part = (seg_id, new_id) if out else (new_id, seg_id)
+    return {"kind": "group", "footprint": True, "ops": [
+        grow(seg_id, 0 if blocked else frame),
+        {"kind": "timeline_edit", "action": "batch", "steps": [{"action": "split_clips", "clip_ids": both, "at_frame": at}]},
+        # Slipping from the file start still works after a new cut.
+        adjust(line_part, "slip", -duration), adjust(line_part, "slip", lo if out else hi - frame),
+        grow(line_part, max(0, hi - lo - frame)),
+        # Adjusting by zero restores the sound fades that the split removed.
+        adjust(old_part, "in", 0), adjust(line_part, "in", 0)]}
 
 
 def group_ids(op):

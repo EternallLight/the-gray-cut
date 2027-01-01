@@ -16,11 +16,12 @@ silently cut a word I needed." This page is the contract.
 - **Never removes a pause at punctuation.** Sentence-final and paragraph pauses
   (300–700 ms) are preserved as breathing room. A trimmed pause always keeps a
   **restore handle** — one click gives it back. *(D4)*
-- **Never silently deletes something you said outside the script.** A few extra words
-  inside a sentence stay in the cut and are **marked** as an ad-lib. A whole extra line is
-  left out of the cut, and **Review** lists it with the words you said. Click **Hear** to
-  play the line from your recording, or **Put back** to add it to the cut. The list has
-  limits; see [the end of this page](#how-to-see-everything-it-flagged). *(D5)*
+- **Never silently deletes something you said outside the script.** One or two extra words
+  inside a sentence stay in the cut and are **marked** as an ad-lib. With three or more, the
+  cut can stop in the middle of the sentence or leave the sentence out. A whole extra line
+  is left out of the cut. **Review** lists what was left out with the words you said. Click
+  **Hear** to play the line from your recording, or **Put back** to add it to the cut. The
+  list has limits; see [the end of this page](#how-to-see-everything-it-flagged). *(D5)*
 - **Never silently makes a low-confidence cut.** When alignment confidence is low,
   the segment is **flagged** (and it becomes a Premiere marker on export), never
   quietly trimmed to a guess. *(criterion 6)*
@@ -181,18 +182,22 @@ jump there; check it off when you've looked. The
 **diagnostics report** (`diagnostics/report.html`) explains every selection decision,
 and low-confidence spans export as **Premiere markers** so they survive the round-trip.
 
-The group **Left out: not in the script** lists whole extra lines. Many extra words inside a
-script sentence can also leave that sentence uncovered; the group then shows what you said.
-The group does not list:
+The group **Left out: not in the script** lists whole extra lines. It also shows what was
+left out when you said three or more extra words inside a script sentence. The same line
+said several times is listed once. The group does not list:
 
-- A line with fewer than four words that the closest script sentence does not have.
+- A line with fewer than three words that the closest script sentence does not have.
 - Fillers, such as "um".
-- False starts.
-- Second reads of a script sentence.
 - Talk about a retake, such as "let me do that again".
 
-Other talk to yourself can show up in the group. Tick it off when you do not need it. The
-group belongs to the first cut; other sequences do not show it.
+Most false starts and second reads of a script sentence are not listed, but one can show
+up. Other talk to yourself can show up too. Tick it off when you do not need it. The group
+belongs to the first cut; other sequences do not show it.
+
+A line that you put back has no subtitle and no row in the transcript, because both follow
+the script. When you need them, put the line into the script and run the cut again. The
+line belongs to the clip next to it: when you swap the read of that sentence or drop that
+sentence, the line goes too and comes back to the list.
 
 A project without a script has no such group, because it keeps every line except the
 repeats, false starts and fillers described above. Retell has its own list. An AI edit
