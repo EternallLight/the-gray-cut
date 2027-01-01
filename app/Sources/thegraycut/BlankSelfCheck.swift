@@ -16,6 +16,7 @@ func runBlankSelfCheck(evidence: String) async -> Bool {
         try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
         let clips = try makeClips(in: root)
         try await checkBlank(in: root, clips: clips)
+        try await checkBothKinds(in: root, video: clips.beach)
         try await checkTutorial(in: root, screencast: clips.silent)
         print("blank selfcheck OK")
         return true
@@ -230,6 +231,22 @@ private func checkBlank(in root: URL, clips: (holiday: URL, beach: URL, music: U
     again.engineFactory = real
     host.close()
     again.closeProject()
+}
+
+@MainActor
+private func checkBothKinds(in root: URL, video: URL) async throws {
+    let dir = root.appendingPathComponent("Both.thegraycut")
+    let (bundle, _) = try ProjectBundle.create(at: dir, scriptSource: nil, inputs: [])
+    let blank = try String(contentsOfFile: "src/graycut/templates/blank.json", encoding: .utf8)
+    try blank.replacingOccurrences(of: "[\"video\",", with: "[\"screencast\", \"video\",").write(to: bundle.templatePath, atomically: true, encoding: .utf8)
+    let model = makeModel()
+    try await open(dir, in: model)
+    try check(model.has("screencast") && model.has("video"), "The template with both kinds was not read")
+    model.addProjectMedia([video], role: "video")
+    try await wait("the video beside screencasts", model) { model.mediaEntries.count == 1 && model.canEditTimeline }
+    try check(model.mediaEntries[0].role == "video", "“Add video” made a \(model.mediaEntries[0].role) in a template with both kinds")
+    model.closeProject()
+    print("both kinds: a video stays a video")
 }
 
 @MainActor

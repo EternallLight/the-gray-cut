@@ -112,7 +112,7 @@ extension AppModel {
             defer { endBrollMutation(engine) }
             do {
                 var params: [String: Any] = ["paths": files.map { $0.path }, "sequence": sequence]
-                if let role, role != "video" { params["role"] = role }
+                if let role, role != "video" || has("screencast") { params["role"] = role }
                 let result = try await engine.call("media.add", params, as: EditResult.self)
                 guard self.engine === engine else { return }
                 await applyEditResult(result)
