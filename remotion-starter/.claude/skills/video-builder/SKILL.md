@@ -35,10 +35,13 @@ The Gray Cut wrote `videos/<slug>/motion-graphics-brief.json`. Build one scene f
    - The exported name equals the scene `id`.
    - `spoken` takes words from `voiceover`, spelled the same way. The item appears when they are said.
    - Show few words. Use only facts and numbers from the brief.
-   - Take colors, fonts, sizes and motion from `src/theme.ts`. Write no raw values in a scene.
+   - The owner picked a look for this video. `src/look.ts` names its file, and `src/theme.ts` hands it out. Look at it before you write the first scene.
+   - Take every color, font, size and motion value from `theme`, in scenes and in templates. Never write a fixed color or font: the same scene must also work in the other looks, dark and light.
+   - Never change `src/look.ts`, `src/looks/` or `src/theme.ts`.
    - Never import one scene from another. Share code through `src/scenes/`.
    - If no template fits, add a new one in `src/scenes/` and export it from `src/scenes/index.ts`.
 4. Run `npm run scene:built -- <id> <id> …` with every scene that you built or checked. It registers the files and records the brief they were built for. Never edit `CurrentVideo.tsx` or a section's `index.tsx` by hand.
 5. Run `npm run scene:timing`, `npm run check:scene-fit` and `npm run check:backgrounds`. Fix what they report.
+   Then run `npm run check:look`. It lists lines that may hold a fixed color or font. Take each one from `theme`. Leave only what is not a color or font of the picture: words on the screen, an SVG id or a mask.
 6. Use the `verify-scenes` skill.
 7. Report the scenes that you built, and everything that needs the owner.

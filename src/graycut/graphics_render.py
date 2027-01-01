@@ -30,6 +30,9 @@ FAILURES = {
 CURRENT = "motion-graphics/src/videos/current-video"
 TIMING_FILE = f"{CURRENT}/timing.ts"
 COMPOSITIONS = f"{CURRENT}/compositions"
+LOOK_FILE = "motion-graphics/src/look.ts"
+LOOKS = "motion-graphics/src/looks"
+LOOK = re.compile(r"""^export \{ look \} from (["'])\./looks/(.+?)\1""", re.M)
 SCENE_FILE = re.compile(rf"{re.escape(COMPOSITIONS)}/([^_/][^/]*)/(Scene[^/]*)\.tsx")
 HINT = re.compile(r"<Capture(Image|Frame)\b")
 OVERLAY = re.compile(r"<(ChromaOverlay|OverlayPlate|ChipStack)\b|OVERLAY_BACKGROUND")
@@ -177,6 +180,18 @@ class RemotionAdapter:
         if not found or not found.group(1):
             return Active("none", None)
         return Active("this" if found.group(1) == self.folder.name else "other", found.group(1))
+
+    def looks(self) -> dict:
+        names = sorted(path.stem for path in (self.repo / LOOKS).glob("[!.]*.ts"))
+        picked = self.repo / LOOK_FILE
+        found = LOOK.search(picked.read_text(encoding="utf-8")) if names and picked.is_file() and self.check().state != "other" else None
+        return {"looks": names, "look": found[2]} if found else {}
+
+    def pick_look(self, name: str) -> None:
+        if name not in self.looks().get("looks", []):
+            raise Refused(f"The look “{name}” was not found in {LOOKS}.")
+        picked = self.repo / LOOK_FILE
+        atomic_write(picked, LOOK.sub(lambda _: f'export {{ look }} from "./looks/{name}"', picked.read_text(encoding="utf-8"), count=1))
 
     def _tools(self) -> None:
         _, self.npm, self.path = node_tools()

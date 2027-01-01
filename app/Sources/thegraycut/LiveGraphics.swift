@@ -39,6 +39,8 @@ struct GraphicsState: Decodable, Equatable {
     let problems: [GraphicsProblem]
     let scenes: [GraphicsScene]
     var jobs: [String: String] = [:]
+    var looks: [String]? = nil
+    var look: String? = nil
 }
 
 enum LiveVerdict: Equatable {

@@ -141,9 +141,12 @@ struct GraphicsBar: View {
     }
 }
 
+let graphicsLookNote = "Finished graphics keep their look until you render them again."
+
 struct GraphicsIdleCard: View {
     @EnvironmentObject var model: AppModel
     let rows: [GraphicsListRow]
+    let state: GraphicsState?
 
     var body: some View {
         let card = graphicsCardModel(rows: rows, generateBlocker: model.generateBlocker,
@@ -168,6 +171,15 @@ struct GraphicsIdleCard: View {
             .help(card.blocker ?? (generate ? "Write the brief, build the missing scenes and place drafts on the timeline"
                                             : "Render every changed or missing scene and place the graphics"))
             Text(card.caption).font(.system(size: 11)).foregroundColor(GC.muted).fixedSize(horizontal: false, vertical: true)
+            if let looks = state?.looks, let look = state?.look {
+                Picker("Look", selection: Binding(get: { look }, set: { model.pickGraphicsLook($0) })) {
+                    ForEach(looks, id: \.self) { Text($0.replacingOccurrences(of: "-", with: " ").capitalized).tag($0) }
+                }
+                .font(.system(size: 11.5, weight: .medium)).controlSize(.small).padding(.top, 2)
+                .disabled(model.graphicsSetupBlocker != nil).help(model.graphicsSetupBlocker ?? "The colors, fonts, background and motion of this video's graphics")
+                Text(graphicsLookNote)
+                    .font(.system(size: 11)).foregroundColor(GC.muted).fixedSize(horizontal: false, vertical: true)
+            }
         }
         .graphicsCardStyle()
     }

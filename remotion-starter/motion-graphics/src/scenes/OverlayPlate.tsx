@@ -11,7 +11,7 @@ export const OverlayPlate: FC<{ children: ReactNode; side?: "left" | "right" }> 
     extrapolateRight: "clamp",
   });
   const shown = Math.min(useProgress()(), leaving);
-  const hidden = (1 - shown) * theme.motion.rise * (side === "right" ? 1 : -1);
+  const hidden = (1 - shown) * theme.overlay.slide * (side === "right" ? 1 : -1);
   return (
     <AbsoluteFill style={{ justifyContent: "center", alignItems: side === "right" ? "flex-end" : "flex-start", padding: theme.overlay.margin }}>
       <div
