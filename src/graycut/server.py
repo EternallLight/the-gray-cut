@@ -3908,7 +3908,7 @@ class Server:
 
     def _place_policy(self, asset_id):
         entry = next((entry for entry in self._last.media.values() if entry.asset.id == asset_id), None)
-        return entry.role if entry is not None and entry.role in {'screencast', 'motion_graphics'} else 'source'
+        return entry.role if entry is not None and entry.role in {'screencast', 'motion_graphics', 'video'} else 'source'
 
     def _replay_appended(self, op, **options):
         last, history = self._last, self._session.history

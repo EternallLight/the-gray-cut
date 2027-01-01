@@ -1,9 +1,12 @@
 import AppKit
 import SwiftUI
 
-private struct FakeMac {
+struct FakeMac {
     let home: URL
     let defaults: UserDefaults
+    var engine: [String] {
+        (EngineClient.bundledPython().map { [$0] } ?? ["uv", "run", "python"]) + [URL(fileURLWithPath: "tests/fake_mac.py").path, home.path]
+    }
 
     init(_ home: URL) throws {
         self.home = home
@@ -35,10 +38,7 @@ private struct FakeMac {
     }
 
     @MainActor func checklist() -> SetupChecklist {
-        SetupChecklist(settings: AppSettings(defaults: defaults), defaults: defaults) { engine in
-            let python = EngineClient.bundledPython().map { [$0] } ?? ["uv", "run", "python"]
-            try engine.start(command: python + [URL(fileURLWithPath: "tests/fake_mac.py").path, home.path])
-        }
+        SetupChecklist(settings: AppSettings(defaults: defaults), defaults: defaults) { try $0.start(command: engine) }
     }
 }
 
@@ -138,6 +138,13 @@ func runSetupChecklistSelfCheck(_ output: String) async -> Bool {
             let app = try await launch(mac.checklist())
             try expect(app.checklistWindow.isVisible == opens, "The first start \(opens ? "did not open" : "opened") the checklist")
             try expect(!opens || app.checklistWindow.screen?.visibleFrame.contains(app.checklistWindow.frame) == true, "The checklist does not fit the screen")
+            if opens {
+                app.newProjectPanel()
+                let setup = InspectorHost(window: app.window)
+                for _ in 0..<100 where !setup.has("Blank") { try await Task.sleep(nanoseconds: 50_000_000) }
+                try expect(app.checklistWindow.isVisible && NSApp.modalWindow == nil && app.window.isVisible && setup.press("Blank")
+                           && setup.has("Name") && setup.has("Create project  ⌘↩", enabled: true), "The checklist blocks the New Project window")
+            }
             app.checklistWindow.close(); app.welcome.close(); app.window.orderOut(nil); app.model.teardown()
         }
 

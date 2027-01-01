@@ -415,6 +415,9 @@ class SequenceServerTests(Fixture):
         self.server.m_export({'out_xml': str(main_xml)})
         tall = self.server.m_sequences_create({'name': 'Tall one', 'shape': 'tall'})['sequence']
         self.assertEqual((tall['width'], tall['height']), TALL)
+        self.switch(self.server.m_sequences_create({'name': 'Picked', 'width': 1080, 'height': 1920})['sequence']['id'])
+        self.assertIn('tall', self.timeline())
+        self.switch(MAIN)
         filled = self.short('Tall test', 3)
         self.switch(filled)
         self.assertEqual(self.timeline()['sequence_format'], {'width': 1080, 'height': 1920, 'fps': 30})

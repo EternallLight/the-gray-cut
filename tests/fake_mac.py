@@ -3,7 +3,8 @@ import sys
 from pathlib import Path
 
 home = Path(sys.argv[1])
-os.environ.update(HOME=str(home), PATH=f"{home}/.local/bin:/usr/bin:/bin", SHELL=f"{home}/shell", HF_HOME=f"{home}/hf")
+# Offline, a wrong model.download fails at once.
+os.environ.update(HOME=str(home), PATH=f"{home}/.local/bin:/usr/bin:/bin", SHELL=f"{home}/shell", HF_HOME=f"{home}/hf", HF_HUB_OFFLINE="1")
 os.environ.pop("HF_HUB_CACHE", None)
 
 from graycut.cli import main

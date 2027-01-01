@@ -4,7 +4,8 @@ import Combine
 import SwiftUI
 
 private let tutorialOnly = ["Build cut", "Plan Coverage", "Find shorts", "Output QA", "Lexicon", "Edited", "Original", "Script target",
-                            "Script", "Talking head", "Video folder", "Screencasts", "Motion graphics", "Intro"]
+                            "Script", "Talking head", "Video folder", "Screencasts", "Motion graphics", "Intro",
+                            "No Remotion project yet", "Set Up Motion Graphics"]
 
 @MainActor
 func runBlankSelfCheck(evidence: String) async -> Bool {
@@ -16,6 +17,7 @@ func runBlankSelfCheck(evidence: String) async -> Bool {
         try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
         let clips = try makeClips(in: root)
         try await checkBlank(in: root, clips: clips)
+        try await checkNewMac(in: root, video: clips.holiday)
         try await checkBothKinds(in: root, video: clips.beach)
         try await checkTutorial(in: root, screencast: clips.silent)
         try await checkPicker(in: root, clip: clips.holiday)
@@ -70,6 +72,12 @@ private func open(_ dir: URL, in model: AppModel) async throws {
     try await wait("opening \(dir.lastPathComponent)", model) { model.phase == .review && model.runTask == nil && model.canEditTimeline && model.timeline != nil }
 }
 
+private func makeBlank(at dir: URL) throws -> ProjectBundle {
+    let (bundle, _) = try ProjectBundle.create(at: dir, scriptSource: nil, inputs: [])
+    try FileManager.default.copyItem(at: URL(fileURLWithPath: "src/graycut/templates/blank.json"), to: bundle.templatePath)
+    return bundle
+}
+
 @MainActor
 private func window(_ model: AppModel) -> InspectorHost {
     InspectorHost(RootView().environmentObject(model), size: NSSize(width: 1440, height: 900))
@@ -95,14 +103,13 @@ private func placed(_ model: AppModel) -> [String] {
 @MainActor
 private func checkBlank(in root: URL, clips: (holiday: URL, beach: URL, music: URL, silent: URL)) async throws {
     let dir = root.appendingPathComponent("Holiday.thegraycut")
-    let (bundle, _) = try ProjectBundle.create(at: dir, scriptSource: nil, inputs: [])
-    try FileManager.default.copyItem(at: URL(fileURLWithPath: "src/graycut/templates/blank.json"), to: bundle.templatePath)
+    let bundle = try makeBlank(at: dir)
     let model = makeModel()
     try await open(dir, in: model)
 
     var host = window(model)
     func checkHidden(_ when: String) throws {
-        for name in tutorialOnly + ["Captions"] { try check(!host.has(name), "Blank shows “\(name)” \(when)") }
+        for name in tutorialOnly + ["Captions", "Look"] { try check(!host.has(name), "Blank shows “\(name)” \(when)") }
         for word in ["take", "screencast", "Screencast", "alking head"] { try check(!host.mentions(word), "Blank mentions “\(word)” \(when)") }
         for name in ["Sequences", "Videos", "Audio", "Chat", "Clip", "Export"] { try check(host.has(name), "Blank lacks “\(name)” \(when)") }
     }
@@ -113,7 +120,7 @@ private func checkBlank(in root: URL, clips: (holiday: URL, beach: URL, music: U
     try checkHidden("with the chat open")
     try host.snapshot(root.appendingPathComponent("blank-empty.png"))
     try check(graphicsMenu(model) == [true, true, true, true], "The File menu shows motion graphics in Blank")
-    print("hidden: \(tutorialOnly.count + 1) names, 4 menu items")
+    print("hidden: \(tutorialOnly.count + 2) names, 4 menu items")
 
     for kind in [ExportKind.xml, .resolve, .mp4] {
         try check(model.exportRefusal(kind) == "Add a clip first", "An empty \(kind.rawValue) export says “\(model.exportRefusal(kind) ?? "nothing")”")
@@ -144,6 +151,7 @@ private func checkBlank(in root: URL, clips: (holiday: URL, beach: URL, music: U
     guard let clip = model.timeline?.trackLayout?.clips.first(where: { $0.trackId == "v1" && $0.startFrame == 0 }) else { throw AppError("No clip on v1") }
     try check(ClipType(clip, segment: nil, mediaRole: holiday.role) == .video && ClipType.video.color != ClipType.talkingHead.color,
               "A placed video has the talking head's look")
+    try check(ClipType(clip, segment: nil, mediaRole: nil) == .video, "A clip of a hidden video has the talking head's look")
     let zoom: [String: Any] = ["id": "z", "kind": "zoom", "in_s": 0.5, "out_s": 2, "rect": [0.25, 0.25, 0.5, 0.5], "enabled": true, "stays_in": false]
     _ = await model.sendEdit(["kind": "timeline_edit", "action": "clip_effect_set", "clip_id": clip.id, "effect": zoom])
     model.selectTrackClip(clip)
@@ -185,6 +193,7 @@ private func checkBlank(in root: URL, clips: (holiday: URL, beach: URL, music: U
     model.reviewItems = [ReviewItem(key: "private", kind: "private-text", spanId: nil, atS: 1, text: "A key is visible", detail: "", reviewed: false)]
     host.settle()
     try check(host.has("Review") && host.listHeight("A key is visible") > 0, "Blank hides a private text finding")
+    for name in ["Left out: not in the script", "Put back"] { try check(host.listHeight(name) == 0, "The Blank review shows “\(name)”") }
     try checkHidden("with a finding")
     try host.snapshot(root.appendingPathComponent("blank-review.png"))
 
@@ -232,6 +241,38 @@ private func checkBlank(in root: URL, clips: (holiday: URL, beach: URL, music: U
     again.engineFactory = real
     host.close()
     again.closeProject()
+}
+
+@MainActor
+private func checkNewMac(in root: URL, video: URL) async throws {
+    let mac = try FakeMac(root.appendingPathComponent("new-mac")), settings = AppSettings.shared
+    AppSettings.shared = AppSettings(defaults: mac.defaults)
+    setenv("GRAYCUT_ENGINE_CMD", mac.engine.joined(separator: " "), 1)
+    defer { unsetenv("GRAYCUT_ENGINE_CMD"); AppSettings.shared = settings }
+    let dir = root.appendingPathComponent("New Mac.thegraycut")
+    _ = try makeBlank(at: dir)
+    let model = makeModel()
+    model.openProject(at: dir)
+    let host = window(model)
+    try await wait("the missing tools", model) { model.runTask == nil }
+    host.settle()
+    try check(model.phase == .setup && host.has("The app needs ffmpeg and ffprobe") && host.has("Help ▸ Setup Checklist shows what to do.")
+              && host.has("Retry") && !host.mentions("Drop your takes here"),
+              "A Mac without ffmpeg shows “\(model.errorMessage ?? "nothing")”")
+    try host.snapshot(root.appendingPathComponent("blank-new-mac.png"))
+
+    for tool in ["ffmpeg", "ffprobe"] {
+        try mac.write(".local/bin/\(tool)", "PATH='\(EngineClient.processEnvironment()["PATH"]!)' exec \(tool) \"$@\"")
+    }
+    try check(host.press("Retry"), "Retry cannot be pressed with the tools in place")
+    try await wait("Retry with the tools", model) { model.runTask == nil }
+    try check(model.phase == .review, "Retry did not open the project: \(model.errorMessage ?? "no error")")
+    model.addProjectMedia([video], role: "video")
+    try await wait("the video on a new Mac", model) { model.mediaEntries.count == 1 && model.canEditTimeline }
+    try check(model.errorMessage == nil, "Adding a video on a new Mac says “\(model.errorMessage ?? "")”")
+    host.close()
+    model.closeProject()
+    print("new Mac: no ffmpeg, Retry, then a video without the speech model")
 }
 
 @MainActor

@@ -110,18 +110,21 @@ class BlankTests(unittest.TestCase):
         self.edit(action='remove_track', track_id='v1')
         self.assertEqual([t['id'] for t in self.opened()._last.layout['tracks']], ['v2', 'a1', 'a2'])
 
-    def test_a_tall_sequence_is_an_ordinary_sequence(self):
+    def test_a_sequence_of_any_size_is_an_ordinary_sequence(self):
         media = self.add('phone.mp4')
-        made = self.server.m_sequences_create({'name': 'Tall', 'shape': 'tall'})['sequence']['id']
-        self.server.m_sequences_open({'id': made})
-        self.edit(action='place', asset_id=media['phone.mp4'].asset.id, track_id='v1', start_frame=0)
-        self.assertNotIn('tall', self.server.m_timeline_get({}))
-        self.assertIsNone(self.server._shorts_layout())
-        self.assertFalse(any('shorts_layout' in row for row in self.server.m_sequences_list({})['sequences']))
-        root, report = self.export()
-        self.assertEqual([root.findtext(f'.//format/samplecharacteristics/{side}') for side in ('width', 'height')], ['1080', '1920'])
-        self.assertEqual({item.findtext('enabled') for item in root.iter('clipitem')}, {'TRUE'})
-        self.assertEqual([track['role'] for track in report['tracks']], ['video', 'video', 'audio', 'audio'])
+        for shape, size in (({'shape': 'tall'}, ['1080', '1920']), ({'width': 1080, 'height': 1920}, ['1080', '1920']),
+                            ({'width': 1280, 'height': 720}, ['1280', '720'])):
+            with self.subTest(shape):
+                made = self.server.m_sequences_create({'name': 'Tall', **shape})['sequence']['id']
+                self.server.m_sequences_open({'id': made})
+                self.edit(action='place', asset_id=media['phone.mp4'].asset.id, track_id='v1', start_frame=0)
+                self.assertNotIn('tall', self.server.m_timeline_get({}))
+                self.assertIsNone(self.server._shorts_layout())
+                self.assertFalse(any('shorts_layout' in row for row in self.server.m_sequences_list({})['sequences']))
+                root, report = self.export()
+                self.assertEqual([root.findtext(f'.//format/samplecharacteristics/{side}') for side in ('width', 'height')], size)
+                self.assertEqual({item.findtext('enabled') for item in root.iter('clipitem')}, {'TRUE'})
+                self.assertEqual([track['role'] for track in report['tracks']], ['video', 'video', 'audio', 'audio'])
 
     def test_a_hidden_vertical_clip_does_not_decide_the_size(self):
         entry = self.add('holiday.mp4')['holiday.mp4']
@@ -138,7 +141,7 @@ class BlankTests(unittest.TestCase):
         for made in (self.server.m_sequences_duplicate({'id': 'main'}), self.server.m_sequences_create({'name': 'Wide', 'shape': 'wide'})):
             self.assertEqual((made['sequence']['width'], made['sequence']['height']), (64, 36))
 
-    def test_review_shows_private_text_but_no_pacing_advice(self):
+    def test_review_shows_private_text_but_no_pacing_advice_or_left_out_lines(self):
         asset = self.add('holiday.mp4')['holiday.mp4'].asset
         for start in (0, 1000):
             self.edit(action='place', asset_id=asset.id, track_id='v1', start_frame=start)
@@ -146,6 +149,8 @@ class BlankTests(unittest.TestCase):
             {'kind': 'email', 'start_s': 1, 'end_s': 2, 'box': {'x': 0, 'y': 0, 'width': 0.5, 'height': 0.5}}]})
         found = self.server.m_review_get({})
         self.assertEqual(([item['key'].split(':')[0] for item in found['items']], found['cut_numbers']), (['private-text'] * 2, ''))
+        with self.assertRaisesRegex(RpcError, 'not in the Review list'):
+            self.server.m_edits_apply({'kind': 'put_back', 'key': f'extra-line:{asset.sha256[:12]}:0.000'})
 
     def test_the_chat_knows_that_there_is_no_talking_head(self):
         tutorial = SimpleNamespace(_has=lambda kind: kind in template.TUTORIAL['files'], _features={'graphics_jobs', 'render_graphics'})
