@@ -528,6 +528,7 @@ private func graphicsRunBinSelfCheck() -> Bool {
     let scene = "002__Hook__SceneH1ThreeMajorReleases.mov"
     let states: [(String, GraphicsRunState?, [String])] = [
         ("idle", nil, ["Generate Motion Graphics", "Motion graphics actions", "Open motion-graphics brief"]),
+        ("setup", nil, ["No Remotion project yet", "Set Up Motion Graphics", "Downloading…", "The packages could not be installed.", "Remotion license"]),
         ("preparing", .preparing("Timing scenes…"), ["Timing scenes…", "Cancel"]),
         ("rendering", .rendering(finished: 2, toRender: 7, reused: 47, segments: 54, lastFile: scene), ["Rendering 3 of 7", "Cancel"]),
         ("everything", .rendering(finished: 2, toRender: 54, reused: 0, segments: 54, lastFile: scene), ["Rendering 3 of 54 (everything)"]),
@@ -556,6 +557,11 @@ private func graphicsRunBinSelfCheck() -> Bool {
                 if name == "idle" {
                     model.briefInfo = BriefInfo(url: URL(fileURLWithPath: "/tmp/motion-graphics-brief.md"), sceneCount: 46, place: .oldFlow)
                 }
+                if name == "setup" {
+                    model.adopt(ProjectBundle(dir: URL(fileURLWithPath: "/tmp/setup.thegraycut")), ProjectMeta(name: "Setup", inputs: [], script: nil, lastRun: nil))
+                    model.graphicsOperation = GraphicsOperation(kind: "setup", line: "Downloading…")
+                    model.graphicsSetupError = "The packages could not be installed."
+                }
                 if name == "behind" {
                     model.timeline = try EngineClient.decoder().decode(Timeline.self, from: Data(#"""
                         {"timebase": 30, "segments": [], "assets": {}, "sequence_format": {"width": 160, "height": 90, "fps": 30},
@@ -564,7 +570,7 @@ private func graphicsRunBinSelfCheck() -> Bool {
                 }
                 model.graphicsRun = state.map { GraphicsRun(state: $0, startedAt: Date().addingTimeInterval(-252), log: URL(fileURLWithPath: "/tmp/render.log")) }
                 let host = InspectorHost(MediaBinView().environmentObject(model).environment(\.colorScheme, dark ? .dark : .light),
-                                         size: NSSize(width: 268, height: 420), appearance: NSAppearance(named: dark ? .darkAqua : .aqua))
+                                         size: NSSize(width: 268, height: name == "setup" ? 640 : 420), appearance: NSAppearance(named: dark ? .darkAqua : .aqua))
                 defer { host.close() }
                 let missing = expected.filter { !host.has($0) }
                 guard missing.isEmpty, !["refused", "no-graphics"].contains(name) || !host.has("Show Log") else {

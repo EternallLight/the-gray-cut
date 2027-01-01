@@ -201,7 +201,7 @@ extension AppModel {
 
     var generateBlocker: String? {
         if let blocker = graphicsRunBlocker { return blocker }
-        if graphicsOperation != nil { return "The graphics records are being updated." }
+        if let graphicsOperation { return graphicsOperation.blocker }
         if videoFolderOnOldFlow {
             return "This video still uses visual-plan.md. Generate needs the motion-graphics brief: plan coverage again."
         }
@@ -576,7 +576,7 @@ extension AppModel {
         let jobs = [("Build cut", phase == .running && engine?.runsOperation == true), ("AI edit", aiBusy), (brollJobName, brollBusy),
                     ("Footage map", footageMapping), ("Plan Coverage", coveragePlanning), ("Shorts search", shortsFinder.running),
                     ("Shorts build", shortsBuildTask?.isCancelled == false), ("Export", isExporting), ("Chat answer", chat.turn != nil),
-                    ("Graphics records update", graphicsOperation != nil)]
+                    (graphicsOperation?.job ?? "", graphicsOperation != nil)]
         return graphicsJobs + jobs.filter(\.1).map(\.0)
     }
 

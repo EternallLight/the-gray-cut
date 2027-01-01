@@ -246,6 +246,7 @@ final class AppModel: ObservableObject {
     }
     @Published var graphicsOperation: GraphicsOperation?
     @Published var graphicsOperationNote: GraphicsNote?
+    @Published var graphicsSetupError: String?
     @Published var graphicsNotPlaced: String?
     @Published private(set) var graphicsDraftPaths: Set<String> = []
     func noteGraphicsDrafts(_ paths: Set<String>) { if graphicsDraftPaths != paths { graphicsDraftPaths = paths } }
@@ -800,7 +801,7 @@ final class AppModel: ObservableObject {
         previewRebuilding = false; previewShouldResume = false
         waveforms = [:]
         reviewItems = []; reviewCounts = [:]; cutNumbers = ""; openWarnings = []; briefInfo = nil; recordInfo = nil
-        showExportModal = false; exportResult = nil; exportWarnings = []; graphicsNotPlaced = nil; graphicsOperationNote = nil
+        showExportModal = false; exportResult = nil; exportWarnings = []; graphicsNotPlaced = nil; graphicsOperationNote = nil; graphicsSetupError = nil
         aiEditMode = false; aiContextURLs = []; aiContextSizes = [:]; aiAttachments = []; aiSummary = ""
         aiPrompt = Self.defaultAIPrompt; aiAllowReorder = false; aiAllowRepeat = false
         feedbackNotes = []; keepConstraints = []; feedbackDraft = nil

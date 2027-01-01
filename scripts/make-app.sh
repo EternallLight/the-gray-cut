@@ -56,6 +56,9 @@ print('bundled engine runtime ok')
 ")
 # ------------------------------------------------------------------------------
 
+# the Remotion starter that "Set Up Motion Graphics" copies
+rsync -a --exclude node_modules --exclude out --exclude __pycache__ --exclude .DS_Store remotion-starter "$APP/Contents/Resources/"
+
 # icon.png -> icon.icns
 ICONSET="$(mktemp -d)/icon.iconset"
 mkdir -p "$ICONSET"
