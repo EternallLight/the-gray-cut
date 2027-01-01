@@ -36,8 +36,8 @@ private struct FakeMac {
 
     @MainActor func checklist() -> SetupChecklist {
         SetupChecklist(settings: AppSettings(defaults: defaults), defaults: defaults) { engine in
-            let engineOfFakeMac = URL(fileURLWithPath: EngineClient.defaultCwd()).appendingPathComponent("tests/fake_mac.py").path
-            try engine.start(command: ["uv", "run", "python", engineOfFakeMac, home.path])
+            let python = EngineClient.bundledPython().map { [$0] } ?? ["uv", "run", "python"]
+            try engine.start(command: python + [URL(fileURLWithPath: "tests/fake_mac.py").path, home.path])
         }
     }
 }
