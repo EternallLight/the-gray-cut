@@ -52,7 +52,7 @@ def main() -> None:
             json.dumps({"version": 1, "scenes": record}, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
     found = compare(slug, brief)
     print("\n".join([f"{label}: {', '.join(found[kind])}" for kind, label in LINES.items() if found[kind]]
-                    or [f"nothing to do: all {len(brief['scenes'])} scenes are built and recorded"]))
+                    or ["nothing to do: every planned scene is built and recorded"]))
 
 
 if __name__ == "__main__":

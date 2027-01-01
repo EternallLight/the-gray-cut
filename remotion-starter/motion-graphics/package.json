@@ -12,9 +12,9 @@
     "stills": "tsx scripts/stills.ts",
     "check:scene-fit": "tsc",
     "check:backgrounds": "tsx scripts/check-plates.ts",
-    "scene:list": "${GRAYCUT_PYTHON:-python3} scripts/scene-record.py",
-    "scene:built": "${GRAYCUT_PYTHON:-python3} scripts/scene-record.py --built",
-    "scene:timing": "${GRAYCUT_PYTHON:-python3} scripts/scene-timing.py"
+    "scene:list": "\"${GRAYCUT_PYTHON:-python3}\" scripts/scene-record.py",
+    "scene:built": "\"${GRAYCUT_PYTHON:-python3}\" scripts/scene-record.py --built",
+    "scene:timing": "\"${GRAYCUT_PYTHON:-python3}\" scripts/scene-timing.py"
   },
   "dependencies": {
     "@remotion/bundler": "4.0.553",

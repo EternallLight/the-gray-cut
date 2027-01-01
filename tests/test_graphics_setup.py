@@ -199,7 +199,7 @@ class StarterScriptTests(unittest.TestCase):
         self.write('2Demo', 'SceneB', scene('SceneB', 'OverlayPlate'))
         self.assertEqual(self.adapter.work_list().lines, ['check, no record: Hook/SceneA, 2Demo/SceneB'])
         self.assertEqual(self.script('scene-record.py', '--built', 'SceneA', 'SceneB').returncode, 0)
-        self.assertEqual(self.adapter.work_list().lines, ['nothing to do: all 2 scenes are built and recorded'])
+        self.assertEqual(self.adapter.work_list().lines, ['nothing to do: every planned scene is built and recorded'])
         self.assertEqual(self.adapter.unbuilt(brief), [])
         facts = self.adapter.tree_facts(self.repo).scenes
         self.assertEqual([facts[id].overlay for id in ('Hook__SceneA', '2Demo__SceneB')], [False, True])
@@ -225,6 +225,17 @@ class StarterScriptTests(unittest.TestCase):
         self.assertEqual(self.script('scene-timing.py', *args).returncode, 0)
         self.assertEqual(json.loads((target.parents[1] / '_shared/words.json').read_text()), WORDS)
         self.assertEqual(json.loads((self.scenes / '_shared/scene-timing.json').read_text()), {})
+
+    def test_the_npm_scripts_run_a_python_whose_path_has_spaces(self):
+        self.brief(planned('SceneA', 'Hook', [0, 1]))
+        python = self.repo / 'The App.app/python3'
+        python.parent.mkdir()
+        python.symlink_to(sys.executable)
+        scripts = json.loads((self.repo / 'motion-graphics/package.json').read_text())['scripts']
+        for name, said in (('scene:list', 'build: Hook/SceneA'), ('scene:timing', 'Hook: from 0:00.000 to 0:01.350, scenes: 1')):
+            done = subprocess.run(['sh', '-c', scripts[name]], cwd=self.repo / 'motion-graphics', capture_output=True, text=True,
+                                  env={**os.environ, 'GRAYCUT_PYTHON': str(python)})
+            self.assertEqual((done.returncode, done.stdout.strip()), (0, said), done.stderr)
 
     def test_another_video_and_a_missing_plan_are_named(self):
         self.assertIn('no brief: motion-graphics-brief.json', self.adapter.work_list().stop)

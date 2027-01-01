@@ -57,7 +57,7 @@ def main() -> None:
     (shared / "words.json").write_text(json.dumps(brief["words"], ensure_ascii=False) + "\n", encoding="utf-8")
     (shared / "scene-timing.json").write_text(json.dumps(timing, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
     for section, rows in timing.items():
-        print(f"{section}: {len(rows)} scenes from {rows[0]['in']}")
+        print(f"{section}: from {rows[0]['in']} to {rows[-1]['out']}, scenes: {len(rows)}")
 
 
 if __name__ == "__main__":
