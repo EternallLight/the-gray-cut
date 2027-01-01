@@ -143,7 +143,7 @@ final class EngineClient: @unchecked Sendable {
     //   2. GRAYCUT_ENGINE_CMD / _CWD — legacy full-command override; splits on
     //      spaces, so it cannot express paths containing spaces
     //   3. a bundled engine inside the .app (Resources/engine/python)
-    //   4. dev default: `uv run graycut serve` from the repo (GraycutRepo / cwd)
+    //   4. dev default: `uv run graycut serve` from the repo (cwd)
     static func bundledPython() -> String? {
         guard let res = Bundle.main.resourceURL else { return nil }
         let bin = res.appendingPathComponent("engine/python/bin")
@@ -173,8 +173,7 @@ final class EngineClient: @unchecked Sendable {
         if bundledPython() != nil, let res = Bundle.main.resourceURL {
             return res.appendingPathComponent("engine").path   // graycut is in site-packages; cwd is incidental
         }
-        return Bundle.main.object(forInfoDictionaryKey: "GraycutRepo") as? String  // dev .app launch
-            ?? FileManager.default.currentDirectoryPath
+        return FileManager.default.currentDirectoryPath
     }
 
     static func processEnvironment() -> [String: String] {
