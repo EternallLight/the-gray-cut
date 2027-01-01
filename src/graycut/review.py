@@ -123,8 +123,8 @@ def assemble(segments: list[dict], spans: list[dict], edit_log: list[dict],
                 sid, at)
         if "bridged-gap" in markers:                # FIX 11: short sentence Whisper ate, kept via the neighbour gap
             add(f"bridged-gap:{identity}", "bridged-gap", text,
-                "no clear take found — the sound between its neighbours was kept so the sentence "
-                "still plays — listen to check", sid, at)
+                "no clear take found, so the sound between its neighbours was kept — listen to check",
+                sid, at)
 
     first_at: dict[int, float] = {}             # span -> its first clip's seek time
     for s in segments:

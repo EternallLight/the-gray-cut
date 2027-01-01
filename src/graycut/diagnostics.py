@@ -100,7 +100,8 @@ def write_diagnostics(diag_dir: str, spans: list[Sentence], attempts: list[Attem
     if uncovered:
         p.append("<h2>⚠ Uncovered sentences — no confident take found (fill manually)</h2>"
                  "<p>Not silently dropped: these produced no segment. A common cause: "
-                 "numbers spoken as digits but spelled out in the script.</p><ul class=warn>")
+                 "a number of 100 or more that is spelled out in the script but heard as digits."
+                 "</p><ul class=warn>")
         for s in uncovered:
             p.append(f"<li>#{s.span_id}: {_esc(s.text[:120])}</li>")
         p.append("</ul>")
