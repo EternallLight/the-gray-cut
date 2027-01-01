@@ -40,7 +40,7 @@ private func wait(_ what: String, _ model: AppModel, until ready: () -> Bool) as
 }
 
 private func makeClips(in root: URL) throws -> (holiday: URL, beach: URL, music: URL, silent: URL) {
-    let files = ["holiday.mp4", "beach.mp4", "music.wav", "silent.mp4"].map { root.appendingPathComponent($0) }
+    let files = ["holiday.mp4", "beach.mp4", "music.caf", "silent.mp4"].map { root.appendingPathComponent($0) }
     let encode = ["-c:v", "libx264", "-pix_fmt", "yuv420p"]
     for (file, color, tone) in [(files[0], "red", 440), (files[1], "blue", 660)] {
         try generate(["-f", "lavfi", "-i", "color=\(color):size=640x360:rate=30:duration=3",
@@ -87,6 +87,11 @@ private func graphicsMenu(_ model: AppModel) -> [Bool] {
 }
 
 @MainActor
+private func placed(_ model: AppModel) -> [String] {
+    (model.timeline?.trackLayout?.clips ?? []).map { "\($0.assetId)@\($0.trackId)+\($0.startFrame)x\($0.durationFrames)" }.sorted()
+}
+
+@MainActor
 private func checkBlank(in root: URL, clips: (holiday: URL, beach: URL, music: URL, silent: URL)) async throws {
     let dir = root.appendingPathComponent("Holiday.thegraycut")
     let (bundle, _) = try ProjectBundle.create(at: dir, scriptSource: nil, inputs: [])
@@ -116,8 +121,10 @@ private func checkBlank(in root: URL, clips: (holiday: URL, beach: URL, music: U
     guard let drop = NSItemProvider(contentsOf: clips.holiday) else { throw AppError("No drop item") }
     await model.inspectProjectMediaDrop([drop])
     try await wait("the dropped video", model) { model.mediaEntries.count == 1 && model.canEditTimeline }
-    model.addProjectMedia([clips.beach, clips.music], role: "video")
-    try await wait("the added files", model) { model.mediaEntries.count == 3 && model.canEditTimeline }
+    model.addProjectMedia([clips.beach], role: "video")
+    try await wait("the added video", model) { model.mediaEntries.count == 2 && model.canEditTimeline }
+    model.addProjectMedia([clips.music], role: "audio")
+    try await wait("the added music", model) { model.mediaEntries.count == 3 && model.canEditTimeline }
     func entry(_ url: URL) throws -> MediaEntry {
         guard let found = model.mediaEntries.first(where: { $0.asset.path.hasSuffix(url.lastPathComponent) }) else { throw AppError("\(url.lastPathComponent) is missing") }
         return found
@@ -129,12 +136,9 @@ private func checkBlank(in root: URL, clips: (holiday: URL, beach: URL, music: U
         guard let found = model.timeline?.trackLayout?.tracks.first(where: { $0.id == id }) else { throw AppError("No track \(id)") }
         return found
     }
-    func placed() -> [String] {
-        (model.timeline?.trackLayout?.clips ?? []).map { "\($0.assetId)@\($0.trackId)+\($0.startFrame)x\($0.durationFrames)" }.sorted()
-    }
     for (item, id, start, count) in [(holiday, "v1", 0, 2), (beach, "v1", 90, 4), (music, "a2", 0, 5)] {
         try check(model.placeMedia(item, on: track(id), at: start), "\(item.asset.path) cannot go on \(id)")
-        try await wait("a clip on \(id)", model) { placed().count == count && model.canEditTimeline }
+        try await wait("a clip on \(id)", model) { placed(model).count == count && model.canEditTimeline }
     }
     guard let clip = model.timeline?.trackLayout?.clips.first(where: { $0.trackId == "v1" && $0.startFrame == 0 }) else { throw AppError("No clip on v1") }
     try check(ClipType(clip, segment: nil, mediaRole: holiday.role) == .video && ClipType.video.color != ClipType.talkingHead.color,
@@ -183,23 +187,23 @@ private func checkBlank(in root: URL, clips: (holiday: URL, beach: URL, music: U
     try checkHidden("with a finding")
     try host.snapshot(root.appendingPathComponent("blank-review.png"))
 
-    let before = placed()
+    let before = placed(model)
     await model.createSequence(tall: true)
     try await wait("the tall sequence", model) { model.activeSequenceID != MainSequence.id && model.canEditTimeline && model.timeline?.sequenceFormat.height == 1920 }
     try check(model.timeline?.tall == nil && model.captionSetting?.on != true, "A tall Blank sequence is treated as a Short")
     try check(model.placeMedia(holiday, on: track("v1"), at: 0), "The tall sequence refuses a clip")
-    try await wait("a clip in the tall sequence", model) { placed().count == 2 && model.canEditTimeline }
+    try await wait("a clip in the tall sequence", model) { placed(model).count == 2 && model.canEditTimeline }
     host.settle()
     try checkHidden("in a tall sequence")
     try host.snapshot(root.appendingPathComponent("blank-tall.png"))
     try await wait("the tall sequence to settle", model) { model.sequenceBlocker == nil }
-    try check(await model.switchSequence(to: MainSequence.id) && placed() == before, "The main sequence changed")
+    try check(await model.switchSequence(to: MainSequence.id) && placed(model) == before, "The main sequence changed")
     host.close()
     model.resetToSetup()
 
     let again = makeModel()
     try await open(dir, in: again)
-    let reopened = (again.timeline?.trackLayout?.clips ?? []).map { "\($0.assetId)@\($0.trackId)+\($0.startFrame)x\($0.durationFrames)" }.sorted()
+    let reopened = placed(again)
     try check(reopened == before && again.mediaEntries.count == 3, "Opened again with \(reopened), expected \(before)")
     print("opened again: the same \(reopened.count) clips")
 
@@ -250,6 +254,10 @@ private func checkTutorial(in root: URL, screencast: URL) async throws {
     try check(graphicsMenu(model) == [false, false, false, false], "The File menu hides motion graphics in a tutorial")
     try check(!FileManager.default.fileExists(atPath: bundle.templatePath.path), "A tutorial project got a template.json")
     try host.snapshot(root.appendingPathComponent("tutorial.png"))
+    model.template = ProjectTemplate(files: ["talking_head", "video"])
+    host.settle()
+    try check(host.has("Videos") && !host.has("Intro") && host.has("Add screencasts"), "A template without screencasts hides one that is there")
+    model.template = nil
 
     model.closeProject()
     let empty = root.appendingPathComponent("Empty.thegraycut")
