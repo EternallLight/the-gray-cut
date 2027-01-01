@@ -35,6 +35,7 @@ struct RootView: View {
         .sheet(isPresented: $model.showRecovery) { RecoverySheet().environmentObject(model) }
         .sheet(isPresented: $model.showCoverageSheet) { CoverageSheet().environmentObject(model) }
         .sheet(isPresented: $model.showShortsSheet) { ShortsSheet(finder: model.shortsFinder, builder: model.shortsBuilder).environmentObject(model) }
+        .sheet(isPresented: $model.showNewSequence) { NewSequenceSheet(name: model.newSequenceName).environmentObject(model) }
         .sheet(item: $model.feedbackDraft) { FeedbackSheet(draft: $0).environmentObject(model) }
         .sheet(item: $model.runReview) { AIRunReviewSheet(details: $0).environmentObject(model) }
         .sheet(item: $model.sourcePreview) { SourcePreviewSheet(preview: $0) }

@@ -570,7 +570,7 @@ def _apply_footprint(op, handler, segs, layout, overlays, ctx, media):
             clamp_fades(parts[k])
     try:
         result = replace_footprint(layout, old, parts, first, last, point, str(op['id']), ctx.assets, ctx.timebase, media,
-                                   keep_covered=op['kind'] == 'alternate')
+                                   keep_covered=op['kind'] == 'alternate', frame_size=ctx.frame_size)
     except ValueError as exc:
         return _st(op, 'rejected', str(exc)), segs, overlays, layout
     new_segs, overlays = project_layout(result, new_segs, overlays)
@@ -835,7 +835,7 @@ def replay_edits(base: list[EditSegment], ops: list[dict], ctx: EditContext, *,
         if op.get('kind') == 'timeline_edit':
             try:
                 layout = apply_layout(layout or {**baseline, 'baseline': baseline}, op, ctx.assets, ctx.timebase, media.values(),
-                                      strict=_accepting(op, accepting_op_id))
+                                      strict=_accepting(op, accepting_op_id), frame_size=ctx.frame_size)
                 segs, overlays = project_layout(layout, segs, overlays)
                 follow_fades(layout, default_layout(segs, overlays, ctx.assets, ctx.timebase))
                 log.append(_st(op, 'applied'))
@@ -860,7 +860,8 @@ def replay_edits(base: list[EditSegment], ops: list[dict], ctx: EditContext, *,
         if op.get('kind') == 'screencast_update':
             from .screencast_update import replay_update
             try:
-                layout, segs, overlays = replay_update(layout, segs, overlays, op, ctx.assets, ctx.timebase, media.values())
+                layout, segs, overlays = replay_update(layout, segs, overlays, op, ctx.assets, ctx.timebase, media.values(),
+                                                       ctx.frame_size)
                 log.append(_st(op, 'applied'))
             except (ValueError, TypeError, KeyError) as exc:
                 log.append(_st(op, 'rejected', str(exc)))

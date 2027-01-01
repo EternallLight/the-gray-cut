@@ -55,6 +55,12 @@ timeline, exports and more in detail.
 You pick Claude or Codex in Settings. The basic cut from a script and local transcription
 work without either.
 
+## Download
+
+[Download The Gray Cut](https://github.com/EternallLight/the-gray-cut/releases/latest/download/The-Gray-Cut.dmg)
+and drag it into Applications. The download does not need `uv` or the Xcode tools. macOS
+blocks the first open, so [allow it once in System Settings](docs/install.md).
+
 ## Run it
 
 ```bash

@@ -2128,7 +2128,7 @@ class _Draft:
         self.next_id, self.policy = session.history.next_id, server._place_policy
         self.ops, self.named, self.cuts = [], set(), []
         self.entries, self.server = [], server
-        self.shorts_layout = server._shorts_layout()
+        self.shorts_layout, self.frame_size = server._shorts_layout(), server._stored_size()
         self.segments, self.marked = last.segments, set()
         self.cards = {}
 
@@ -2140,7 +2140,7 @@ class _Draft:
         if action['action'] == 'place':
             action['policy'] = self.policy(action['asset_id'])
         self.layout = tracks.apply_layout(self.layout, {**action, 'id': self.step_id()},
-                                          self.assets, TIMEBASE, self.media, strict=True)
+                                          self.assets, TIMEBASE, self.media, strict=True, frame_size=self.frame_size)
         self.ops.append(action)
 
     def engine(self, op):
