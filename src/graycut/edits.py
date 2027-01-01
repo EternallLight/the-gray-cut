@@ -414,47 +414,6 @@ def validate_group(op):
             validate_overlay_operation({**inner, 'id': 1})
 
 
-def put_back_op(note, layout, ctx, op_id):
-    asset_id, timebase, spoken = note["asset_id"], ctx.timebase, ctx.spoken_by_asset[note["asset_id"]]
-    duration = ctx.assets[asset_id].duration_s
-    line = build_segment(asset_id, Sentence(0, 0, 0, 0), spoken, note["lo"], note["hi"], 1.0,
-                         ctx.assets, regions=ctx.regions_by_asset.get(asset_id))
-    # Transcript times drift, and Review counts a word by its middle.
-    first, last = ((spoken[i].start + spoken[i].end) / 2 for i in (note["lo"], note["hi"] - 1))
-    lo, hi = min(line.source_in_s, first - 1 / timebase), max(line.source_out_s, last + 1 / timebase)
-    clips = [c for c in layout["clips"] if c["asset_id"] == asset_id and c["kind"] == "video" and c["origin_kind"] == "segment"]
-    before = [c for c in clips if c["source_in_s"] + c["source_out_s"] < lo + hi]
-    after = [c for c in clips if c["source_in_s"] + c["source_out_s"] >= lo + hi]
-    floor = max((c["source_out_s"] for c in before), default=0)
-    ceiling = min((c["source_in_s"] for c in after), default=duration)
-    lo, hi = (round(t * timebase) / timebase for t in (max(lo, floor), min(hi, ceiling)))
-    main = {t["id"] for t in layout["tracks"] if t["required"]}
-    near = [(lo - c["source_out_s"], c, "out") for c in before if c["track_id"] in main]
-    near += [(c["source_in_s"] - hi, c, "in") for c in after if c["track_id"] in main]
-    if not near or lo >= hi:
-        return None
-    gap, clip, edge = min(near, key=lambda n: n[0])
-    seg_id, frame, out = clip["origin_id"], clip["speed"] / timebase, edge == "out"
-    adjust = lambda seg_id, edge, seconds: {"kind": "adjust", "seg_id": seg_id, "edge": edge, "delta_ms": seconds * 1000}
-    grow = lambda seg_id, seconds: adjust(seg_id, edge, seconds if out else -seconds)
-    if gap < 2 * frame:
-        return {"kind": "group", "footprint": True, "ops": [grow(seg_id, gap + hi - lo)]}
-    # A clip moved to another track can block the growth.
-    blocked = floor > clip["source_out_s"] if out else ceiling < clip["source_in_s"]
-    at = clip["start_frame"] + (clip["duration_frames"] - blocked if out else 1)
-    both = [c["id"] for c in layout["clips"] if c["id"] in (clip["id"], "audio:" + clip["id"])]
-    new_id = f"{seg_id}:{op_id}g1.0"
-    old_part, line_part = (seg_id, new_id) if out else (new_id, seg_id)
-    return {"kind": "group", "footprint": True, "ops": [
-        grow(seg_id, 0 if blocked else frame),
-        {"kind": "timeline_edit", "action": "batch", "steps": [{"action": "split_clips", "clip_ids": both, "at_frame": at}]},
-        # Slipping from the file start still works after a new cut.
-        adjust(line_part, "slip", -duration), adjust(line_part, "slip", lo if out else hi - frame),
-        grow(line_part, max(0, hi - lo - frame)),
-        # Adjusting by zero restores the sound fades that the split removed.
-        adjust(old_part, "in", 0), adjust(line_part, "in", 0)]}
-
-
 def group_ids(op):
     return [{**inner, **({'footprint': True} if op.get('footprint') and inner['kind'] in FOOTPRINT_KINDS else {}),
              'id': op['id'] if k == 0 or inner['kind'] in OVERLAY_KINDS else f"{op['id']}g{k}"}
@@ -577,6 +536,56 @@ def _apply_footprint(op, handler, segs, layout, overlays, ctx, media):
     follow_fades(result, default_layout(new_segs, overlays, ctx.assets, ctx.timebase))
     result['baseline'] = default_layout(new_segs, overlays, ctx.assets, ctx.timebase)
     return entry, new_segs, overlays, result
+
+
+def extra_line_op(note, ctx):
+    asset, spoken, timebase = ctx.assets[note['asset_id']], ctx.spoken_by_asset[note['asset_id']], ctx.timebase
+    line = build_segment(asset.id, Sentence(0, 0, 0, 0), spoken, note['lo'], note['hi'], 1.0, ctx.assets,
+                         regions=ctx.regions_by_asset.get(asset.id))
+    # Transcript times drift, and Review counts a word by its middle.
+    first, last = ((spoken[i].start + spoken[i].end) / 2 for i in (note['lo'], note['hi'] - 1))
+    lo, hi = max(0, min(line.source_in_s, first - 1 / timebase)), min(asset.duration_s, max(line.source_out_s, last + 1 / timebase))
+    return {'kind': 'put_back', 'asset_id': asset.id, 'source_sha256': asset.sha256,
+            'source_in_s': round(lo * timebase) / timebase, 'source_out_s': round(hi * timebase) / timebase}
+
+
+def _put_back(op, segs, layout, overlays, ctx, media):
+    from .tracks import copy_layout, default_layout, fade_fields, follow_fades, footprint, project_layout, replace_footprint
+
+    asset, lo, hi = ctx.assets.get(op['asset_id']), op['source_in_s'], op['source_out_s']
+    if asset is None or asset.sha256 != op['source_sha256']:
+        raise ValueError('The take of this line is missing or its file changed.')
+    layout = copy_layout(layout)
+    clips = {c['id']: c for c in layout['clips']}
+    speech = [c for c in clips.values() if c['asset_id'] == asset.id and c['kind'] == 'video' and c['origin_kind'] == 'segment']
+    before = [c['source_out_s'] for c in speech if c['source_in_s'] + c['source_out_s'] < lo + hi]
+    after = [c['source_in_s'] for c in speech if c['source_in_s'] + c['source_out_s'] >= lo + hi]
+    start, end = max([lo, *before]), min([hi, *after])
+    if end - start < (hi - lo) / 2:
+        return None
+    main = {t['id'] for t in layout['tracks'] if t['required']}
+    near = min((c for c in speech if c['track_id'] in main), default=None,
+               key=lambda c: max(start - c['source_out_s'], c['source_in_s'] - end))
+    if near is None:
+        raise ValueError('No clip of this take is left on V1.')
+    out = near['source_out_s'] <= start
+    point = footprint(layout, [near['id']], ctx.assets)[1 + out]
+    index, length = _index(segs, near['origin_id']), (end - start) * ctx.timebase
+    line = EditSegment(asset.id, segs[index].span_id, start, end, 0, 0, 1.0, ['put back from Review'],
+                       alternates=segs[index].alternates, seg_id=f"back:{op['id']}",
+                       timeline_speed=1.0 if near['speed'] == 1 else length / max(1, round(length / near['speed'])))
+    segs = [*segs[:index + out], line, *segs[index + out:]]
+    parts = [c for c in default_layout(segs, overlays, ctx.assets, ctx.timebase)['clips'] if c['origin_id'] == line.seg_id]
+    for part, twin in zip(parts, (near, clips.get('audio:' + near['id']))):
+        part.update({key: twin[key] for key in ('visible', 'opacity', 'motion', 'suppressed') if key in twin})
+    fade = fade_fields(near)[out]
+    parts[0][fade] = min(near.pop(fade, 0), parts[0]['duration_frames'])
+    result = replace_footprint(layout, [], parts, point, point, point, str(op['id']), ctx.assets, ctx.timebase, media,
+                               frame_size=ctx.frame_size)
+    segs, overlays = project_layout(result, segs, overlays)
+    result['baseline'] = {**layout['baseline'], 'clips': [*layout['baseline']['clips'], *parts]}
+    follow_fades(result, default_layout(segs, overlays, ctx.assets, ctx.timebase))
+    return segs, overlays, result
 
 
 @dataclass
@@ -842,6 +851,15 @@ def replay_edits(base: list[EditSegment], ops: list[dict], ctx: EditContext, *,
             except (ValueError, TypeError, KeyError, OverflowError) as exc:
                 log.append(_st(op, 'rejected', str(exc)))
             continue
+        if op.get('kind') == 'put_back':
+            try:
+                placed = _put_back(op, segs, layout or {**baseline, 'baseline': baseline}, overlays, ctx, media.values())
+                segs, overlays, layout = placed or (segs, overlays, layout)
+                note = '' if placed else 'This line already plays in the cut.'
+                log.append(_st(op, 'rejected' if note and _accepting(op, accepting_op_id) else 'applied', note))
+            except ValueError as exc:
+                log.append(_st(op, 'orphaned', str(exc)))
+            continue
         if op.get('kind') == 'group':
             state = apply_group(ReplayState(segs, log, ctx.assets, corrections, constraints, media, overlays, layout), op, ctx,
                                 accepting_op_id if op['id'] == accepting_op_id else None)
@@ -1075,7 +1093,7 @@ def _validate_history(data):
     for op in ops:
         if not isinstance(op, dict) or type(op.get("id")) is not int or op["id"] < 1:
             raise HistoryError("Every edit must have a positive integer ID")
-        if op.get("kind") not in {*HANDLERS, *OVERLAY_KINDS, "snapshot", "correct", "unkeep", "media_add", "media_remove", "intro_place", "broll_replace", "screencast_update", "timeline_edit", "group", "sequence_start"}:
+        if op.get("kind") not in {*HANDLERS, *OVERLAY_KINDS, "snapshot", "correct", "unkeep", "media_add", "media_remove", "intro_place", "broll_replace", "screencast_update", "timeline_edit", "group", "put_back", "sequence_start"}:
             raise HistoryError(f"Unsupported edit operation: {op.get('kind')}")
         if op['kind'] == 'sequence_start':
             _validate_sequence_start(op, op is ops[0])
@@ -1086,6 +1104,12 @@ def _validate_history(data):
                 validate_group(op)
             except ValueError as exc:
                 raise HistoryError(f'Invalid grouped edit: {exc}') from exc
+        if op['kind'] == 'put_back':
+            from .tracks import finite
+            lo, hi = op.get('source_in_s'), op.get('source_out_s')
+            if (not all(isinstance(op.get(key), str) for key in ('asset_id', 'source_sha256'))
+                    or not finite(lo) or not finite(hi) or not 0 <= lo < hi):
+                raise HistoryError('Invalid put back edit: it needs a take and a range in its file')
         if op['kind'] == 'broll_replace':
             from .broll_run import validate_replace
             try:

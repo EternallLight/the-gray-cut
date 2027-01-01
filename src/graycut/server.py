@@ -43,8 +43,8 @@ from .broll_inset import XML_INSET_WARNINGS, InsetError, analyze_source, inset_a
 from .broll_timeline import OVERLAY_KINDS, props
 from .cancel import CancelToken, Cancelled
 from .motion_graphics import load_facts
-from .edits import (EditContext, EditHistory, HistoryError, ReplayState, check_script_corrections, load_history, put_back_op,
-                    replay_edits, replay_media, save_history, sequence_start_op, stamp_take, validate_group)
+from .edits import (EditContext, EditHistory, HistoryError, ReplayState, check_script_corrections, extra_line_op,
+                    load_history, replay_edits, replay_media, save_history, sequence_start_op, stamp_take, validate_group)
 from .export_otio import write_otio
 from .export_safety import validate_export_paths
 from .export_srt import (SubtitleStyle, chapter_starts, srt_text, write_chapters, write_transcript_srt, write_transcript_txt,
@@ -393,7 +393,7 @@ def _log_fields(op):
 class Server:
     _checkpoint_kinds = {'adjust', 'restore_pause', 'split', 'merge', 'delete', 'drop_span', 'mark',
                          'timeline_edit', 'group', 'broll_replace', 'screencast_update', 'media_add', 'media_remove', 'intro_place',
-                         'snapshot', 'correct', 'unkeep', 'sequence_start', *OVERLAY_KINDS}
+                         'snapshot', 'correct', 'unkeep', 'sequence_start', 'put_back', *OVERLAY_KINDS}
 
     def __init__(self, out, model: str = TURBO, engine: str = DEFAULT_ENGINE):
         self._out = out                       # the real stdout; the protocol wire
@@ -3735,9 +3735,7 @@ class Server:
             note = next((n for n in self._script_notes() if n.get('kind') == 'extra_line' and review.note_key(n) == op.get('key')), None)
             if note is None:
                 raise RpcError(INVALID_EDIT, 'This line is not in the Review list any more.')
-            op = put_back_op(note, self._track_layout(last), last.ctx, s.history.next_id)
-            if op is None:
-                raise RpcError(INVALID_EDIT, 'This line cannot go back: it already plays, or no clip of its take is left on V1.')
+            op = extra_line_op(note, last.ctx)
         if op.get('kind') in {'overlay_move', 'overlay_trim', 'overlay_speed'} and (getattr(last, 'layout', None) is not None or op.get('track_edit')):
             target_id = 'overlay:' + str(op.get('clip_id', ''))
             if any(c['id'] == target_id for c in self._track_layout(last)['clips']):

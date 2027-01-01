@@ -8,6 +8,7 @@ import tempfile
 from contextlib import contextmanager
 from copy import deepcopy
 from dataclasses import replace
+from itertools import pairwise
 from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import patch
@@ -15,7 +16,7 @@ from unittest.mock import patch
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "src"))
 
 from graycut import pipeline
-from graycut.edits import EditContext, put_back_op, replay_edits
+from graycut.edits import EditContext, HistoryError, extra_line_op, load_history, replay_edits
 from graycut.models import Asset, Sentence
 from graycut.server import INVALID_EDIT, RpcError, Server
 from graycut.trim import build_segment
@@ -82,6 +83,12 @@ def _played(p):
             if s.source_in_s <= (w["start"] + w["end"]) / 2 < s.source_out_s]
 
 
+def _plays_nothing_twice(p):
+    ranges = sorted((s.asset_id, s.source_in_s, s.source_out_s) for s in p.server._last.segments)
+    return (all(end - start > 2 / 30 for _, start, end in ranges)
+            and all(a[0] != b[0] or a[2] <= b[1] for a, b in pairwise(ranges)))
+
+
 def _refused(p, key):
     try:
         p.server.m_edits_apply({"op": {"kind": "put_back", "key": key}})
@@ -105,7 +112,7 @@ def test_a_whole_line_between_two_sentences_is_listed():
 
 
 def test_an_extra_line_with_the_words_of_a_short_sentence_is_listed_whole():
-    line = "My cousin Boris bought the same tool from that shady market yesterday."
+    line = "My cousin bought the same tool from that shady market yesterday."
     with _project(PICK, "Same tool.", line, WRITE, script=(PICK, "Same tool.", WRITE)) as p:
         assert _rows(p.server) == [_row(line, 6.4, "0:06 to 0:09")]
 
@@ -194,9 +201,9 @@ def test_put_back_plays_the_line_once_and_undo_takes_it_out():
             after = _cut(p.server)
             assert _played(p) == f"{PICK} {COUSIN} {WRITE}".split(), _played(p)
             assert _rows(p.server) == []
-            assert "already plays" in _refused(p, rows[0]["key"])
+            assert _refused(p, rows[0]["key"]) == "This line already plays in the cut."
             saved = json.loads((p.proj / "edits.json").read_text())["ops"]
-            assert [(op["kind"], {inner["kind"] for inner in op["ops"]}) for op in saved] == [("group", {"adjust", "timeline_edit"})]
+            assert [op["kind"] for op in saved] == ["put_back"]
             p.build()
             assert _cut(p.server) == after and _rows(p.server) == []
 
@@ -208,16 +215,78 @@ def test_put_back_plays_the_line_once_and_undo_takes_it_out():
             (p.proj / "script.md").write_text(f"{PICK}\n\n{COUSIN}\n\n{WRITE}\n")
             p.build()
             assert _played(p) == f"{PICK} {COUSIN} {WRITE}".split() and _rows(p.server) == []
+            assert _plays_nothing_twice(p) and len(p.server._last.segments) == 3
+            assert [(e["status"], e["note"]) for e in p.server._last.edit_log] == [("applied", "This line already plays in the cut.")]
+
+
+def test_a_line_finds_its_place_again_when_an_earlier_sentence_gets_longer():
+    hello, sleep = "Welcome to my cat channel,", "It is about sleeping well."
+    with _project(hello, sleep, PICK, COUSIN, WRITE, script=("Welcome to my cat channel.", PICK, WRITE)) as p:
+        row = next(i for i in _rows(p.server) if i["text"] == COUSIN)
+        p.server.m_edits_apply({"kind": "put_back", "key": row["key"]})
+        assert _played(p) == f"{hello} {PICK} {COUSIN} {WRITE}".split()
+        (p.proj / "script.md").write_text(f"Welcome to my cat channel, it is about sleeping well.\n\n{PICK}\n\n{WRITE}\n")
+        p.build()
+        assert _played(p) == f"{hello} {sleep} {PICK} {COUSIN} {WRITE}".split(), _played(p)
+        assert _plays_nothing_twice(p) and _rows(p.server) == []
+
+
+def test_a_line_next_to_a_trimmed_clip_adds_no_review_row():
+    hello, sleep = "Welcome to my cat channel,", "it is about sleeping well."
+    with _project(hello, sleep, COUSIN, 20, PICK, WRITE, script=(f"{hello} {sleep}", PICK, WRITE)) as p:
+        others = lambda: [i for i in p.server.m_review_get({})["items"] if i["kind"] != "extra-line"]
+        before = others()
+        assert "retake-trimmed" in [i["kind"] for i in before]
+        p.server.m_edits_apply({"kind": "put_back", "key": _rows(p.server)[0]["key"]})
+        assert _rows(p.server) == [] and others() == before
+
+
+def test_swapping_the_read_next_to_the_line_takes_the_line_out():
+    with _project(PICK, 20, COUSIN, WRITE, 20, WRITE) as p:
+        rows, near = _rows(p.server), p.server._last.segments[1]
+        p.server.m_edits_apply({"kind": "put_back", "key": rows[0]["key"]})
+        assert [s.seg_id for s in p.server._last.segments] == ["0", "back:1", "1"]
+        asset_id, lo, hi, _ = near.alternates[0]
+        p.server.m_edits_apply(group(0, kind="alternate", span_id=near.span_id, asset_id=asset_id, spoken_lo=lo, spoken_hi=hi))
+        assert _played(p) == f"{PICK} {WRITE}".split() and _rows(p.server) == rows
+
+
+def test_a_saved_put_back_needs_its_take_and_a_valid_range():
+    with _project(PICK, COUSIN, WRITE) as p:
+        rows, before = _rows(p.server), _cut(p.server)
+        p.server.m_edits_apply({"kind": "put_back", "key": rows[0]["key"]})
+        saved = json.loads((p.proj / "edits.json").read_text())
+
+        def save(**changes):
+            (p.proj / "edits.json").write_text(json.dumps({**saved, "ops": [{**saved["ops"][0], **changes}]}))
+
+        for changes in ({"source_sha256": "f" * 64}, {"asset_id": "2"}):
+            save(**changes)
+            p.build()
+            assert [e["status"] for e in p.server._last.edit_log] == ["orphaned"]
+            assert (_rows(p.server), _cut(p.server)) == (rows, before)
+        for changes in ({"asset_id": 1}, {"source_sha256": None}, {"source_in_s": -1}, {"source_in_s": "4"}, {"source_out_s": 0}):
+            save(**changes)
+            try:
+                load_history(p.proj)
+            except HistoryError as exc:
+                assert "Invalid put back edit" in str(exc), exc
+            else:
+                raise AssertionError(f"{changes} was loaded")
 
 
 def test_put_back_needs_a_listed_line_and_a_clip_of_its_take():
     with _project(PICK, COUSIN, WRITE) as p:
+        lock = lambda locked: p.server.m_edits_apply({"kind": "timeline_edit", "action": "track_settings", "track_id": "v1", "locked": locked})
+        lock(True)
+        assert "is locked" in _refused(p, _rows(p.server)[0]["key"])
+        lock(False)
         assert _refused(p, "extra-line:gone:1.000") == "This line is not in the Review list any more."
         for clip in ("0", "1"):
             p.server.m_edits_apply({"kind": "delete", "seg_id": clip})
         rows = _rows(p.server)
         assert rows == [{**_row(COUSIN, 4.3, "0:04 to 0:07"), "can_put_back": False}]
-        assert "no clip of its take is left" in _refused(p, rows[0]["key"])
+        assert _refused(p, rows[0]["key"]) == "No clip of this take is left on V1."
 
 
 def _put_back(clips, line, *ops, regions=None):
@@ -227,7 +296,7 @@ def _put_back(clips, line, *ops, regions=None):
     base = [build_segment("1", spans[n], spoken["1"], *words, 0.9, assets) for n, words in enumerate(clips)]
     ctx = EditContext(spoken, spans, assets, 30, {"1": regions})
     before = replay_edits(base, ops, deepcopy(ctx))
-    op = put_back_op({"asset_id": "1", "lo": line[0], "hi": line[1]}, before.layout, ctx, 9)
+    op = extra_line_op({"asset_id": "1", "lo": line[0], "hi": line[1]}, ctx)
     after = replay_edits(base, [*ops, {**op, "id": 9}], deepcopy(ctx))
     assert [entry["status"] for entry in after.log] == ["applied"] * (len(ops) + 1), after.log
     return before, after
@@ -254,9 +323,13 @@ def test_put_back_moves_other_tracks_and_keeps_speed_and_sound_fades():
                                       group(3, kind="adjust", seg_id="0", edge="out", delta_ms=grown))
             case, added = (lo, clip, grown, speed, _heard(after)), _added(before, after)
             assert _heard(after) == sorted([0, 1, 2, *kept, *range(lo, hi), 12, 13, 14]), case
-            assert len({round(s.timeline_speed, 1) for s in after.segments if s.seg_id.startswith(clip)}) == 1, case
+            near, line = (next(s.timeline_speed for s in after.segments if s.seg_id == seg_id) for seg_id in (clip, "back:9"))
+            assert abs(line - near) < speed / 20, case
             assert added > 0 and start(after, "placed:1.0") == start(before, "placed:1.0") + added, case
-            assert all(c["audio_fade_in_frames"] and c["audio_fade_out_frames"] for c in after.layout["clips"] if c["track_id"] == "a1"), case
+            sound = sorted((c for c in after.layout["clips"] if c["track_id"] == "a1"), key=lambda c: c["start_frame"])
+            for left, right in pairwise(sound):
+                seamless = speed == 1 and left["source_out_s"] == right["source_in_s"]
+                assert [bool(left["audio_fade_out_frames"]), bool(right["audio_fade_in_frames"])] == [not seamless] * 2, case
 
 
 def test_clips_that_cross_the_join_play_on_and_grow_by_the_line():
@@ -273,6 +346,34 @@ def test_clips_that_cross_the_join_play_on_and_grow_by_the_line():
         assert _heard(after) == [*range(6), *range(*line), *range(60, 66)] and 130 < added < 170
         assert others(after) == {clip: (start, frames + added, lo, round(hi + added / 30, 3))
                                  for clip, (start, frames, lo, hi) in others(before).items()}
+
+
+def test_only_the_missing_part_of_a_line_is_put_back():
+    for clip, heard in (((4, 9), [*range(4, 9)]), ((5, 10), [*range(5, 10)]), ((4, 6), [*range(4, 10)]), ((8, 10), [*range(4, 10)])):
+        _, after = _put_back([(0, 3), clip, (20, 23)], (4, 10))
+        assert _heard(after) == [0, 1, 2, *heard, 20, 21, 22], clip
+
+
+def test_a_video_fade_moves_to_the_far_end_of_the_line():
+    fades = {"id": 1, "kind": "timeline_edit", "action": "default_fades", "clip_ids": ["segment:0", "segment:1"]}
+    fast = batch(2, action="speed", clip_id="segment:1", speed=4)
+    for line, near, edge in (((22, 23), "segment:1", 1), ((2, 6), "segment:0", 0)):
+        before, after = _put_back([(10, 13), (14, 20)], line, fades, fast)
+        old, new = ({c["id"]: (c.get("video_fade_in_frames", 0), c.get("video_fade_out_frames", 0))
+                     for c in state.layout["clips"] if c["kind"] == "video"} for state in (before, after))
+        assert old[near][edge] == 30 and new[near] == (0, 0) and new["segment:back:9"][1 - edge] == 0
+        assert new["segment:back:9"][edge] == min(30, _added(before, after)), new
+
+
+def test_the_line_looks_and_sounds_like_the_clip_next_to_it():
+    _, after = _put_back([(0, 3), (20, 23)], (4, 7),
+                         batch(1, action="clip_motion", clip_id="segment:0", motion={"offset_x": 5, "offset_y": 0, "scale": 1.2}),
+                         batch(2, action="clip_opacity", clip_id="segment:0", opacity=0.5),
+                         batch(3, action="clip_props", clip_id="segment:0", visible=False),
+                         batch(4, action="audio_enabled", clip_id="audio:segment:0", enabled=False))
+    clips = {c["id"]: [c.get(key) for key in ("visible", "opacity", "motion", "suppressed")] for c in after.layout["clips"]}
+    assert clips["segment:back:9"] == clips["segment:0"] != clips["segment:1"]
+    assert clips["audio:segment:back:9"] == clips["audio:segment:0"] != clips["audio:segment:1"]
 
 
 def test_a_clip_on_another_track_does_not_block_the_line():
