@@ -570,10 +570,10 @@ def _put_back(op, segs, layout, overlays, ctx, media):
         raise ValueError('No clip of this take is left on V1.')
     out = near['source_out_s'] <= start
     point = footprint(layout, [near['id']], ctx.assets)[1 + out]
-    index, length = _index(segs, near['origin_id']), (end - start) * ctx.timebase
+    index = _index(segs, near['origin_id'])
     line = EditSegment(asset.id, segs[index].span_id, start, end, 0, 0, 1.0, ['put back from Review'],
                        alternates=segs[index].alternates, seg_id=f"back:{op['id']}",
-                       timeline_speed=1.0 if near['speed'] == 1 else length / max(1, round(length / near['speed'])))
+                       timeline_speed=near['speed'])
     segs = [*segs[:index + out], line, *segs[index + out:]]
     parts = [c for c in default_layout(segs, overlays, ctx.assets, ctx.timebase)['clips'] if c['origin_id'] == line.seg_id]
     for part, twin in zip(parts, (near, clips.get('audio:' + near['id']))):

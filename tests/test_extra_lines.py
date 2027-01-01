@@ -392,6 +392,24 @@ def test_put_back_plays_a_first_word_that_the_transcript_puts_too_early():
     assert _heard(after) == [0, 1, 2, 10, 11, 12, 20, 21, 22]
 
 
+def test_a_nudged_clip_opens_when_a_new_script_gives_it_a_speed():
+    speed = lambda value: batch(1, action="speed", clip_id="segment:0", speed=value)
+    nudge = lambda clip: {"kind": "adjust", "seg_id": clip, "edge": "out", "delta_ms": -33}
+    sun = "Then wait for the sun to move across the kitchen floor."
+    for lines, script, edits, clip, out in (
+            ((PICK, 5, COUSIN, WRITE), (PICK, WRITE), (speed(1.25), {"kind": "put_back"}, nudge("back:2")), "back:2", 12.467),
+            ((PICK, WRITE, sun), (PICK, sun), (speed(1.25), speed(1), nudge("0")), "0", 13.967)):
+        with _project(*lines, script=script) as p:
+            for op in edits:
+                p.server.m_edits_apply({"op": {**op, "key": _rows(p.server)[0]["key"]} if op["kind"] == "put_back" else op})
+            before = next(s for s in p.server._last.segments if s.seg_id == clip)
+            (p.proj / "script.md").write_text(script[1] + "\n")
+            p.build()
+            after = next(s for s in p.server._last.segments if s.seg_id == clip)
+            assert before.timeline_speed == 1 and round(after.source_out_s, 3) == out, (clip, before, after)
+            assert abs(after.timeline_speed - (1.25 if clip == "back:2" else 1)) < 0.05, (clip, after)
+
+
 def test_only_the_first_cut_of_a_written_script_lists_extra_lines():
     with _project(PICK, COUSIN, WRITE) as p:
         listed = _rows(p.server)
