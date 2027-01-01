@@ -25,12 +25,16 @@ def default_layout(segments, overlays, assets, timebase=30):
     clips, cursor = [], 0
     for segment in segments:
         lo, hi = snap(segment.source_in_s, segment.source_out_s, timebase)
-        speed = getattr(segment, 'timeline_speed', 1.0)
-        count = max(1, round((segment.source_out_s-segment.source_in_s)*timebase/speed)) if speed != 1 else hi-lo
+        speed, source_in_s, source_out_s, count = getattr(segment, 'timeline_speed', 1.0), lo/timebase, hi/timebase, hi-lo
+        if speed != 1:
+            source_in_s, source_out_s = segment.source_in_s, segment.source_out_s
+            length = (source_out_s-source_in_s)*timebase
+            count = max(1, round(length/speed))
+            if not math.isclose(length, count*speed, abs_tol=1e-6):
+                speed = length/count
         clips.append(dict(id='segment:' + segment.seg_id, origin_id=segment.seg_id, origin_kind='segment',
                           kind='video', track_id='v1', asset_id=segment.asset_id, start_frame=getattr(segment, 'timeline_start_frame', cursor),
-                          duration_frames=count, source_in_s=segment.source_in_s if speed != 1 else lo/timebase,
-                          source_out_s=segment.source_out_s if speed != 1 else hi/timebase,
+                          duration_frames=count, source_in_s=source_in_s, source_out_s=source_out_s,
                           speed=speed, visible=True, opacity=1.0, policy=segment.kind, effects=[],
                           talking_head=False, link_id='segment:' + segment.seg_id, suppressed=False,
                           span_id=segment.span_id))

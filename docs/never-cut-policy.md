@@ -16,8 +16,12 @@ silently cut a word I needed." This page is the contract.
 - **Never removes a pause at punctuation.** Sentence-final and paragraph pauses
   (300–700 ms) are preserved as breathing room. A trimmed pause always keeps a
   **restore handle** — one click gives it back. *(D4)*
-- **Never silently deletes an ad-lib.** Anything you said that isn't in the script
-  is **kept and marked** as an ad-lib, not dropped. You decide whether it stays. *(D5)*
+- **Never silently deletes something you said outside the script.** One or two extra words
+  inside a sentence stay in the cut and are **marked** as an ad-lib. With three or more, the
+  cut can stop in the middle of the sentence or leave the sentence out. A whole extra line
+  is left out of the cut. **Review** lists what was left out with the words you said. Click
+  **Hear** to play the line from your recording, or **Put back** to add it to the cut. The
+  list has limits; see [the end of this page](#how-to-see-everything-it-flagged). *(D5)*
 - **Never silently makes a low-confidence cut.** When alignment confidence is low,
   the segment is **flagged** (and it becomes a Premiere marker on export), never
   quietly trimmed to a guess. *(criterion 6)*
@@ -38,6 +42,8 @@ silently cut a word I needed." This page is the contract.
 
 - **Superseded retakes** — when you read a line several times, the best read is
   selected and the others collapse away (their reads remain available as alternates).
+- **Whole lines that are not in the script** — Review lists them under **Left out: not in
+  the script**. You can put a line back while the cut still has a clip from its take.
 - **Confident filler and false starts** — "um", "uh", a false start you clearly
   abandoned — only when labelled with confidence; anything uncertain is kept.
 - **Dead air between takes** — trimmed down to the preserved punctuation pause, with
@@ -166,7 +172,8 @@ with its checkbox to keep the sentence and silence the item.
 ## How to see everything it flagged
 
 The app's **Review** tab aggregates every item that wants human eyes — low-confidence
-cuts, kept ad-libs, uncovered sentences, sentences that retell left out, orphaned edits,
+cuts, kept ad-libs, uncovered sentences, extra lines that were left out because the script
+does not have them, sentences that retell left out, orphaned edits,
 any assist request the engine declined, **Output-QA findings** on a rendered export
 (sentences not heard in the render, unscripted repeats, long silences, and a staleness
 warning when edits
@@ -174,6 +181,27 @@ moved after the QA ran), and **pacing suggestions** (see below). Click an item t
 jump there; check it off when you've looked. The
 **diagnostics report** (`diagnostics/report.html`) explains every selection decision,
 and low-confidence spans export as **Premiere markers** so they survive the round-trip.
+
+The group **Left out: not in the script** lists whole extra lines. It also shows what was
+left out when you said three or more extra words inside a script sentence. The same line
+said several times is listed once. The group does not list:
+
+- A line with fewer than three words that the closest script sentence does not have.
+- Fillers, such as "um".
+- Talk about a retake, such as "let me do that again".
+
+Most false starts and second reads of a script sentence are not listed, but one can show
+up. Other talk to yourself can show up too. Tick it off when you do not need it. The group
+belongs to the first cut; other sequences do not show it.
+
+A line that you put back has no subtitle and no row in the transcript, because both follow
+the script. When you need them, put the line into the script and run the cut again. The
+line belongs to the clip next to it: when you swap the read of that sentence or drop that
+sentence, the line goes too and comes back to the list.
+
+A project without a script has no such group, because it keeps every line except the
+repeats, false starts and fillers described above. Retell has its own list. An AI edit
+decides for itself what to leave out, and it has no such list.
 
 Nothing here is a hard limit you can't override — you can always trim tighter by hand.
 The point is that the *automatic* pass is conservative by default, and everything it

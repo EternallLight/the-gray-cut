@@ -34,6 +34,7 @@ from types import SimpleNamespace
 
 from . import asr, captions, credentials, graphics_jobs, graphics_scenes, graphics_state, ingest, pacing, rescue, review, sequences
 from .asr import DEFAULT_ENGINE, LOCAL_ENGINE, TURBO, EngineFailure
+from .autoscript import extra_line_notes
 from .broll_media import Bin, MediaEntry, _validate_membership, change_bin, load_bin, register_media, source_problem, visible_media
 from .broll_sections import (associate_source_words, intro_operation, parse_sections, script_words, section_runs, section_slots, sections_text,
                              whole_sequence_section)
@@ -42,8 +43,8 @@ from .broll_inset import XML_INSET_WARNINGS, InsetError, analyze_source, inset_a
 from .broll_timeline import OVERLAY_KINDS, props
 from .cancel import CancelToken, Cancelled
 from .motion_graphics import load_facts
-from .edits import (EditContext, EditHistory, HistoryError, ReplayState, check_script_corrections, load_history, replay_edits,
-                    replay_media, save_history, sequence_start_op, stamp_take, validate_group)
+from .edits import (EditContext, EditHistory, HistoryError, ReplayState, check_script_corrections, extra_line_op,
+                    load_history, replay_edits, replay_media, save_history, sequence_start_op, stamp_take, validate_group)
 from .export_otio import write_otio
 from .export_safety import validate_export_paths
 from .export_srt import (SubtitleStyle, chapter_starts, srt_text, write_chapters, write_transcript_srt, write_transcript_txt,
@@ -392,7 +393,7 @@ def _log_fields(op):
 class Server:
     _checkpoint_kinds = {'adjust', 'restore_pause', 'split', 'merge', 'delete', 'drop_span', 'mark',
                          'timeline_edit', 'group', 'broll_replace', 'screencast_update', 'media_add', 'media_remove', 'intro_place',
-                         'snapshot', 'correct', 'unkeep', 'sequence_start', *OVERLAY_KINDS}
+                         'snapshot', 'correct', 'unkeep', 'sequence_start', 'put_back', *OVERLAY_KINDS}
 
     def __init__(self, out, model: str = TURBO, engine: str = DEFAULT_ENGINE):
         self._out = out                       # the real stdout; the protocol wire
@@ -3764,6 +3765,11 @@ class Server:
             raise RpcError(INVALID_EDIT, "AI replacements must be committed through a validated AI run")
         if op.get("kind") == "sequence_start":
             raise RpcError(INVALID_EDIT, "An opening step is written only when a sequence is made.")
+        if op.get('kind') == 'put_back':
+            note = next((n for n in self._script_notes() if n.get('kind') == 'extra_line' and review.note_key(n) == op.get('key')), None)
+            if note is None:
+                raise RpcError(INVALID_EDIT, 'This line is not in the Review list any more.')
+            op = extra_line_op(note, last.ctx)
         if op.get('kind') in {'overlay_move', 'overlay_trim', 'overlay_speed'} and (getattr(last, 'layout', None) is not None or op.get('track_edit')):
             target_id = 'overlay:' + str(op.get('clip_id', ''))
             if any(c['id'] == target_id for c in self._track_layout(last)['clips']):
@@ -3830,6 +3836,8 @@ class Server:
         st = trial.log[-1]
         if st["status"] in ("rejected", "orphaned"):
             raise RpcError(INVALID_EDIT, st["note"] or f"{op['kind']} could not be applied")
+        if op['kind'] == 'put_back':
+            op['speed'] = next(s.timeline_speed for s in trial.segments if s.seg_id == f"back:{op['id']}")
         if op.get('kind') in OVERLAY_KINDS:
             duration = sum(snap(seg.source_in_s, seg.source_out_s, TIMEBASE)[1]
                            - snap(seg.source_in_s, seg.source_out_s, TIMEBASE)[0] for seg in last.segments)
@@ -4141,9 +4149,16 @@ class Server:
         script, project = self._session.script, self._session.project
         if not script:
             return derived_notes(project)
-        if self._sequence() == MAIN and Path(script) == Path(project) / RETOLD_MD:
-            return retold_notes(project, self._last.st.assets)
-        return []
+        if self._sequence() != MAIN:
+            return []
+        last = self._last
+        if Path(script) == Path(project) / RETOLD_MD:
+            return retold_notes(project, last.st.assets)
+        if not hasattr(last, "extra_lines"):
+            ctx = last.ctx
+            last.extra_lines = extra_line_notes(ctx.spoken_by_asset, last.st.assets, ctx.span_by_id.values(), ctx.tokens,
+                                                ctx.attempts, last.base)
+        return last.extra_lines
 
     def m_review_mark(self, p):
         self._need_session()

@@ -958,10 +958,18 @@ final class AppModel: ObservableObject {
     }
 
     func previewSource(_ cue: TranscriptCue) {
-        guard cue.canEdit, let url = inputURLs.first(where: { $0.deletingPathExtension().lastPathComponent == cue.assetId })
-                ?? timeline?.assets[cue.assetId].map({ URL(fileURLWithPath: $0.path) }) else { return }
+        if cue.canEdit { previewTake(cue.assetId, at: cue.sourceStart, text: cue.text) }
+    }
+
+    func hear(_ item: ReviewItem) {
+        if let take = item.assetId, let at = item.sourceS { previewTake(take, at: at, text: item.text, plays: true) }
+    }
+
+    private func previewTake(_ assetId: String, at seconds: Double, text: String, plays: Bool = false) {
+        guard let url = inputURLs.first(where: { $0.deletingPathExtension().lastPathComponent == assetId })
+                ?? timeline?.assets[assetId].map({ URL(fileURLWithPath: $0.path) }) else { return }
         pausePlayback()
-        sourcePreview = SourcePreview(url: url, at: cue.sourceStart, text: cue.text)
+        sourcePreview = SourcePreview(url: url, at: seconds, text: text, plays: plays)
     }
 
     func chatPictureFile(_ assetId: String) -> (path: String, name: String, width: Int, height: Int)? {
@@ -2792,6 +2800,10 @@ final class AppModel: ObservableObject {
         Task { _ = await sendEdit(["kind": "drop_span", "span_id": spanId]) }
     }
 
+    func putBack(_ item: ReviewItem) {
+        Task { _ = await sendEdit(["kind": "put_back", "key": item.key]) }
+    }
+
     /// Speech clips: one `mark` op per selected sentence (deduped by span).
     /// External Clips: one seg_id-targeted mark each (they have no span).
     func markAllSelected(_ mark: String) {
@@ -2851,6 +2863,7 @@ final class AppModel: ObservableObject {
     func seek(to item: ReviewItem) {
         if let s = item.atS { seek(toSeconds: s) }
         else if let sid = item.spanId, segmentBySpan[sid] != nil { seek(toSpanId: sid) }
+        else { hear(item) }
     }
 
     static let lexiconBusy = "Wait for the current work to finish before saving the lexicon."

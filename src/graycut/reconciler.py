@@ -223,7 +223,7 @@ def reconcile(spans: list[Sentence], tokens: list[ScriptToken],
             tok.label = Label.FILLER
         elif inside:
             tok.label = Label.AD_LIB      # spoken inside a read but not scripted
-        # else stays UNCERTAIN (between reads); ad-libs there surface as markers
+        # else stays UNCERTAIN (between reads); Review lists the extra lines there
     return attempts
 
 
