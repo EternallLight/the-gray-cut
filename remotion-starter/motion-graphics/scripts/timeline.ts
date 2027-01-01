@@ -65,9 +65,13 @@ export const fingerprints = (segments: Segment[], words: Word[], scale: number):
 };
 
 export const readPublished = (folder?: string): Map<string, Entry> => {
-  const file = folder && path.join(folder, MANIFEST);
-  if (!file || !existsSync(file)) return new Map();
-  const entries: Entry[] = readJson(file).segments;
+  if (!folder) return new Map();
+  let entries: Entry[] = [];
+  try {
+    entries = readJson(path.join(folder, MANIFEST)).segments;
+  } catch {
+    return new Map();
+  }
   return new Map(
     entries
       .filter((entry) => entry.id && statSync(path.join(folder, entry.file), { throwIfNoEntry: false })?.size === entry.size)

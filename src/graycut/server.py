@@ -1017,6 +1017,7 @@ class Server:
         self._cancel_waveforms()
         self._cancel_chat()
         self._close_graphics()
+        self._stop_setup()
         self._session = SimpleNamespace(
             project=project, script=str(retold) if retell is not None and retold.exists() else script,
             guide=script, retell=retell, inputs=list(inputs),
@@ -2574,6 +2575,16 @@ class Server:
         thread.start()
         return {'started': True}
 
+    def _stop_setup(self):
+        from .graphics_run import stop_group
+        if self._setup is None:
+            return
+        (run, thread), self._setup = self._setup, None
+        run.stopping = True
+        if run.proc is not None and run.proc.poll() is None:
+            stop_group(run.proc)
+        thread.join(10)
+
     def _graphics_job_call(self, call, *args):
         from .graphics_adapter import Refused
         try:
@@ -2616,13 +2627,10 @@ class Server:
             graphics_jobs.shutdown(reason, wait_s)
         finally:
             migration, self._migration = self._migration, None
-            (setup, thread), self._setup = self._setup or (None, None), None
-            for run in filter(None, (migration, setup)):
-                run.stopping = True
-                if run.proc is not None and run.proc.poll() is None:
-                    stop_group(run.proc)
-            if thread is not None:
-                thread.join(10)
+            if migration is not None:
+                migration.stopping = True
+                if migration.proc is not None and migration.proc.poll() is None:
+                    stop_group(migration.proc)
             if self._preview is not None:
                 self._preview.stop()
                 self._preview = None
@@ -4466,6 +4474,7 @@ class Server:
         finally:
             self.m_shorts_fill_cancel({})
             self._close_graphics(graphics_jobs.QUIT, wait_s=10)
+            self._stop_setup()
             self._cancel_chat()
             if self._chat_worker is not None:
                 self._chat_worker.join(timeout=5)

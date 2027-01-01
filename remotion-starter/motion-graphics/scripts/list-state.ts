@@ -66,4 +66,8 @@ const main = () => {
   finish(problems, scenes);
 };
 
-main();
+try {
+  main();
+} catch (error) {
+  finish([{ kind: "listing", message: error instanceof Error ? error.message : String(error), blocking: true }]);
+}

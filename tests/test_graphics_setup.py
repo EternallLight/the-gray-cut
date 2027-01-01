@@ -12,7 +12,7 @@ from unittest.mock import patch
 from graycut import graphics_setup
 from graycut.graphics_render import RemotionAdapter, node_tools
 from graycut.graphics_adapter import Refused
-from graycut.graphics_run import Run
+from graycut.graphics_run import Run, stop_group
 from test_graphics_state import notes, until
 from test_motion_graphics import aligned_server
 
@@ -20,6 +20,7 @@ NODE = '#!/bin/sh\necho ${FAKE_NODE:-v22.1.0}\n'
 NPM = '''#!/bin/sh
 echo "$@" >> "$FAKE_CALLS"
 if [ "$1" = "$FAKE_FAIL" ] || [ "$2" = "$FAKE_FAIL" ]; then echo "npm error code ENOTFOUND"; exit 1; fi
+if [ -n "$FAKE_SLOW" ]; then sleep 30; fi
 if [ "$1" = ci ]; then mkdir -p node_modules/.bin; else echo "Getting Headless Shell - 1 Mb/2 Mb"; fi
 '''
 WORDS = [[0, 0.4, 'First'], [0.4, 1, 'sentence.'], [1.2, 1.6, 'Second'], [1.6, 2, 'sentence.'], [5, 5.5, 'Third'], [5.5, 6, 'sentence.']]
@@ -48,7 +49,7 @@ class SetupTests(unittest.TestCase):
             (self.root / 'bin' / name).write_text(text)
             (self.root / 'bin' / name).chmod(0o755)
         environment = patch.dict(os.environ, {'PATH': f"{self.root / 'bin'}:/usr/bin:/bin", 'SHELL': '/usr/bin/false',
-                                              'FAKE_CALLS': str(self.calls), 'FAKE_FAIL': '', 'FAKE_NODE': ''})
+                                              'FAKE_CALLS': str(self.calls), 'FAKE_FAIL': '', 'FAKE_NODE': '', 'FAKE_SLOW': ''})
         environment.start()
         self.addCleanup(environment.stop)
 
@@ -127,6 +128,21 @@ class SetupTests(unittest.TestCase):
         self.assertEqual(self.set_up(run=run), {'operation': 'setup', 'ok': False, 'message': 'The setup was stopped.'})
         self.assertEqual(self.left(), [])
 
+    def test_names_that_remotion_cannot_open_are_changed_or_refused(self):
+        self.project = self.root / 'Ready? Part 2: go!.thegraycut'
+        self.project.mkdir()
+        self.assertEqual(self.set_up()['folder'], str(self.root / 'Ready_ Part 2_ go_ Graphics/videos/ready-part-2-go'))
+        self.project = self.root / 'Wow!' / 'One.thegraycut'
+        self.project.mkdir(parents=True)
+        self.assertIn('cannot work in a folder with “!” in its name', self.set_up()['message'])
+        self.assertEqual([path.name for path in self.project.parent.iterdir()], ['One.thegraycut'])
+
+    def test_stopping_a_program_that_just_ended_is_not_an_error(self):
+        ended = subprocess.Popen(['/usr/bin/true'], start_new_session=True)
+        self.addCleanup(ended.wait)
+        until(self, lambda: 'Z' in subprocess.run(['ps', '-o', 'stat=', '-p', str(ended.pid)], capture_output=True, text=True).stdout)
+        stop_group(ended)
+
     def test_missing_or_old_node_says_how_to_get_it(self):
         with patch.dict(os.environ, {'FAKE_NODE': 'v18.20.1'}):
             old = self.set_up()['message']
@@ -156,6 +172,17 @@ class SetupTests(unittest.TestCase):
             self.assertEqual(done['folder'], str(project.parent / 'project Graphics/videos/project'))
             until(self, lambda: not server._setup[1].is_alive())
             self.assertEqual(server.m_graphics_setup({}), {'started': True})
+
+    def test_a_sequence_switch_keeps_the_setup_and_leaving_the_project_stops_it(self):
+        with aligned_server() as server, patch.dict(os.environ, {'FAKE_SLOW': '1'}):
+            server.m_graphics_setup({})
+            run, thread = server._setup
+            until(self, lambda: run.proc is not None)
+            server._close_graphics()
+            self.assertEqual((run.stopping, thread.is_alive()), (False, True))
+            server._stop_setup()
+            self.assertEqual((thread.is_alive(), notes(server, 'graphics.operation')[0]['message']), (False, 'The setup was stopped.'))
+            self.assertEqual([path.name for path in Path(server._session.project).parent.iterdir() if 'Graphics' in path.name], [])
 
 
 class StarterScriptTests(unittest.TestCase):
@@ -212,6 +239,7 @@ class StarterScriptTests(unittest.TestCase):
         (self.scenes / 'Hook/SceneA.tsx').unlink()
         self.assertEqual(self.script('scene-record.py', '--built').returncode, 0)
         self.assertNotIn('Hook', (self.scenes.parent / 'CurrentVideo.tsx').read_text())
+        self.assertFalse((self.scenes / 'Hook/index.tsx').exists())
 
     def test_a_render_stops_when_the_scenes_do_not_match_the_plan(self):
         plan = str(self.brief(planned('SceneA', 'Hook', [0, 1])))

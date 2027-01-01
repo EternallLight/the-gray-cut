@@ -18,6 +18,7 @@ from .graphics_run import Failed, Run, Steps, Stopped, stop_group
 STARTER = "remotion-starter"
 LEFT_OUT = shutil.ignore_patterns("node_modules", "out", "__pycache__", ".DS_Store")
 FOLDER_FILES = ("script.md", "transcription-dictionary.txt")
+BREAKS_REMOTION = re.compile("[!?:]")
 ONLINE = "Check the internet connection and the free disk space, then try again."
 
 
@@ -60,7 +61,10 @@ def check_node(node: str, package: Path) -> None:
 def create(project: Path, linked: str | None, run: Run, say) -> Path:
     refuse_working_link(linked)
     source = starter()
-    root = project.parent / f"{project.stem} Graphics"
+    if found := BREAKS_REMOTION.search(str(project.parent)):
+        raise Refused(f"Remotion cannot work in a folder with “{found[0]}” in its name. Move this project out of "
+                      f"{project.parent}, then try again.")
+    root = project.parent / f"{BREAKS_REMOTION.sub('_', project.stem)} Graphics"
     slug = re.sub(r"[^a-z0-9]+", "-", project.stem.lower()).strip("-") or "video"
     if finished(root / "videos" / slug):
         return root / "videos" / slug
@@ -112,12 +116,12 @@ def set_up(project: Path, linked: str | None, notify, run: Run) -> None:
         folder = create(project, linked, run, say)
         result = {"ok": True, "folder": str(folder),
                   "message": f"The Remotion project is in “{folder.parents[1].name}”, next to this project."}
-    except Refused as error:
-        result = {"ok": False, "message": str(error)}
     except Failed as error:
         result = {"ok": False, "message": " ".join([error.message, *error.detail[:1]])}
-    except Stopped:
-        result = {"ok": False, "message": "The setup was stopped."}
+    except Refused as error:
+        result = {"ok": False, "message": str(error)}
     except Exception as error:
         result = {"ok": False, "message": f"The setup stopped: {error}"}
+    if run.stopping and not result["ok"]:
+        result["message"] = "The setup was stopped."
     notify("graphics.operation", {"operation": "setup", **result})

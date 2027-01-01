@@ -3,9 +3,6 @@ import { AbsoluteFill, interpolate, useCurrentFrame, useVideoConfig } from "remo
 import { useProgress } from "../motion";
 import { theme } from "../theme";
 
-const BAND = 900;
-const MARGIN = 100;
-
 export const OverlayPlate: FC<{ children: ReactNode; side?: "left" | "right" }> = ({ children, side = "right" }) => {
   const frame = useCurrentFrame();
   const { durationInFrames } = useVideoConfig();
@@ -16,13 +13,13 @@ export const OverlayPlate: FC<{ children: ReactNode; side?: "left" | "right" }> 
   const shown = Math.min(useProgress()(), leaving);
   const hidden = (1 - shown) * theme.motion.rise * (side === "right" ? 1 : -1);
   return (
-    <AbsoluteFill style={{ justifyContent: "center", alignItems: side === "right" ? "flex-end" : "flex-start", padding: MARGIN }}>
+    <AbsoluteFill style={{ justifyContent: "center", alignItems: side === "right" ? "flex-end" : "flex-start", padding: theme.overlay.margin }}>
       <div
         style={{
-          "--u": "0.42px",
+          "--u": `${theme.overlay.scale}px`,
           boxSizing: "border-box",
-          width: BAND,
-          padding: 72,
+          width: theme.overlay.width,
+          padding: theme.overlay.padding,
           borderRadius: theme.space.radius,
           border: `3px solid ${theme.color.line}`,
           background: theme.color.panel,

@@ -50,8 +50,8 @@ opens Remotion Studio in your browser. Its **Examples** folder shows every templ
 
 ### Change colors and fonts
 
-Open `src/theme.ts`. It is the only file with colors, fonts, sizes, spaces and motion
-values, so one change reaches every scene.
+Open `src/theme.ts`. All colors and fonts are there, and the main sizes, spaces and motion
+values. One change reaches every scene.
 
 To change the font, pick one from
 [the Google Fonts list](https://www.remotion.dev/docs/google-fonts/get-available-fonts)
@@ -61,8 +61,10 @@ and change the import at the top. For example, for Inter:
 import { loadFont } from "@remotion/google-fonts/Inter";
 ```
 
-If the font does not have the weights 500 and 800, `npm run check:scene-fit` says so. Pick two
-weights that it has and change them in `weights` and in `font`.
+Then run `npm run check:scene-fit`. Not every font has the weights 500 and 800, or every
+alphabet. If the check complains about `weights`, pick two weights that the font has and change
+them in `weights` and in `font`. If it complains about `subsets`, remove the alphabet that the
+font does not have, for example `"cyrillic"`.
 
 After a change in `theme.ts`, **Render All** renders every scene again.
 
@@ -99,7 +101,11 @@ graphic. Then:
    `build again`.
 4. To look at it, run `npm run scene:timing` and then `npm run stills -- SceneCheckTheSound`.
    The second command prints the paths of two pictures.
-5. In the app, press **Render All**.
+5. When `scene:list` has nothing left to do, press **Render All** in the app. It needs every
+   planned scene.
+
+If a scene leaves the plan, `scene:list` prints `delete:` with its name. Delete the file and
+run `npm run scene:built` without a name.
 
 Every scene is one **plate** with one **template** inside:
 
@@ -135,6 +141,8 @@ lists the `mode` and the `voiceover` of every scene.
 
 2. Export it in `src/scenes/index.ts`.
 3. Use it in a scene, inside `<Stage>` or `<OverlayPlate>`.
+
+Scenes share code only through `src/scenes/`. A scene that imports another scene is refused.
 
 Write sizes as `u(number)`. `u` shrinks them in the small overlay. `enter(frames)` makes a
 part rise and fade in after that many frames. There are 60 frames in a second.
@@ -216,6 +224,10 @@ export const SCENES = {
   SceneCheckTheSound,
 };
 ```
+
+The app also looks for the flag names in the text of your scripts, to see what they can do.
+Write each flag somewhere in full, for example in a usage line: `--plan`, `--out-root` and
+`--print` in `scene-timing.py`, and `--out`, `--frozen` and `--draft` in `render-timeline.ts`.
 
 A scene counts as an overlay when its file uses `<OverlayPlate`, `<ChromaOverlay`,
 `<ChipStack` or `OVERLAY_BACKGROUND`.
@@ -303,7 +315,7 @@ that line.
 Before a render, the app makes the frozen copy, runs the timing script, and runs
 `npm run check:scene-fit` and `npm run check:backgrounds` in the copy. An exit code other
 than 0 stops the render. In the starter, the first one checks the types, and the second one
-checks that every scene has one plate.
+checks that every scene has one plate and imports no other scene.
 
 `frozen-copy.ts <motion-graphics folder> <new folder>` copies the project without `out` and
 links `node_modules`, so you can edit scenes while the app renders.

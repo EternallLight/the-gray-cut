@@ -510,12 +510,15 @@ private func graphicsSetupChecks(_ check: SelfCheckLog, _ project: URL) async th
     let started = await start()
     let busy = model.graphicsSetupError == nil && model.graphicsSetupBlocker == "Motion graphics are being set up."
         && model.runningJobs == ["Motion graphics setup"]
+    model.linkVideoFolder(project)
+    let waits = model.videoFolder == nil && model.errorMessage == "Wait for the motion graphics setup to finish before linking another folder."
+    model.errorMessage = nil
     notify("graphics.progress", ["operation": "setup", "line": "Installing packages…"])
     let line = await until { model.graphicsOperation?.line == "Installing packages…" }
     notify("graphics.operation", ["operation": "setup", "ok": false, "message": "No internet."])
     let failed = await until { model.graphicsSetupError == "No internet." }
     check("a setup shows its progress and a failure that can be tried again",
-          started && busy && line && failed && model.videoFolder == nil && model.graphicsSetupBlocker == nil,
+          started && busy && waits && line && failed && model.videoFolder == nil && model.graphicsSetupBlocker == nil,
           "\(model.runningJobs) \(model.graphicsSetupError ?? "nil")")
     _ = await start()
     notify("graphics.operation", ["operation": "setup", "ok": true, "message": "Ready.", "folder": project.path])

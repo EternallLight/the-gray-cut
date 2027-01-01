@@ -4,7 +4,7 @@ This folder holds the Remotion project of one video. The Gray Cut made it and re
 
 - `videos/<name>/` holds the script and the brief: the list of scenes to build.
 - `motion-graphics/src/videos/current-video/compositions/` holds the scenes.
-- `motion-graphics/src/theme.ts` holds all colors, fonts, sizes and motion values.
+- `motion-graphics/src/theme.ts` holds the colors, fonts, sizes and motion values.
 - `motion-graphics/src/scenes/` holds the templates: title card, bullet list, big number and quote.
 
 See every template: run `npm run studio` in `motion-graphics/`.

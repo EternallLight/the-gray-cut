@@ -17,6 +17,9 @@ def register() -> None:
     sections = {}
     for file in sorted((ROOT / COMPOSITIONS).glob("[!_]*/Scene*.tsx")):
         sections.setdefault(file.parent, []).append(file.stem)
+    for index in (ROOT / COMPOSITIONS).glob("[!_]*/index.tsx"):
+        if index.parent not in sections:
+            index.unlink()
     for folder, names in sections.items():
         write(folder / "index.tsx", [f'import {{ {name} }} from "./{name}";' for name in names],
               "SCENES: Record<string, FC>", [f"  {name}," for name in names])

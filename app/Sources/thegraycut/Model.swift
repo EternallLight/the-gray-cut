@@ -1336,6 +1336,10 @@ final class AppModel: ObservableObject {
                 errorMessage = "Finish or close the graphics run before linking another folder."
                 return
             }
+            if graphicsOperation?.kind == "setup" {
+                errorMessage = "Wait for the motion graphics setup to finish before linking another folder."
+                return
+            }
             do {
                 try rememberVideoFolder(target)
                 videoFolder = target

@@ -4,7 +4,7 @@ import { theme } from "../theme";
 
 export const Stage: FC<{ children: ReactNode }> = ({ children }) => {
   const { durationInFrames } = useVideoConfig();
-  const drift = interpolate(useCurrentFrame(), [0, durationInFrames], [0, 14]);
+  const drift = interpolate(useCurrentFrame(), [0, durationInFrames], [0, theme.motion.drift]);
   const { backdrop, glow, text } = theme.color;
   return (
     <AbsoluteFill
