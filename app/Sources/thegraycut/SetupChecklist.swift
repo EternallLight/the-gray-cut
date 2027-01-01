@@ -94,7 +94,8 @@ struct SetupReport {
     }
 
     private func shellPath(_ path: String) -> String {
-        path.contains(" ") ? "'\(path)'" : (path as NSString).abbreviatingWithTildeInPath
+        path.range(of: #"[^\w/.-]"#, options: .regularExpression) == nil ? (path as NSString).abbreviatingWithTildeInPath
+            : "'\(path.replacingOccurrences(of: "'", with: #"'\''"#))'"
     }
 }
 

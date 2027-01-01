@@ -90,15 +90,19 @@ func runSetupChecklistSelfCheck(_ output: String) async -> Bool {
         try expect(first.report?.complete == true && host.has("Everything is here") && !host.has("Copy"),
                    "Check again did not find the new tools without a restart")
 
-        let half = try FakeMac(folder.appendingPathComponent("half-ready-mac"))
+        let half = try FakeMac(folder.appendingPathComponent("a user's half-ready Mac"))
         try half.install("ffmpeg", "brew")
         try half.installClaude(signedIn: false)
         let second = half.checklist()
         try expect(await second.needsAttentionOnStart(), "A half-ready Mac did not open the checklist")
         let halfHost = try show(second, "2-half-ready")
         try expect(halfHost.mentions("ffprobe is missing") && halfHost.mentions("HOMEBREW_NO_ASK=1") && halfHost.mentions("without Homebrew")
-                   && halfHost.mentions(".local/bin/claude auth login") && !halfHost.mentions("install.sh"),
+                   && halfHost.mentions(".local/bin/claude' auth login") && !halfHost.mentions("install.sh"),
                    "A half-ready Mac does not show only what is left")
+        let signIn = second.report!.items(second.settings)[1].steps.last!.command!
+        let terminal = try Process.run(URL(fileURLWithPath: "/bin/zsh"), arguments: ["-fc", "\(signIn) | grep -q loggedIn"])
+        terminal.waitUntilExit()
+        try expect(terminal.terminationStatus == 0, "Terminal cannot run: \(signIn)")
 
         try half.install("ffprobe")
         try expect(await second.needsAttentionOnStart(), "The first start with ffmpeg hid the missing AI tool")
