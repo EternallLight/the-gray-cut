@@ -746,22 +746,19 @@ final class AppModel: ObservableObject {
 
     func newProject(at dir: URL) {
         guard !aiBusy, !inspectingNewProject, !aiContextImporting, !importingDictionary else { return }
-        if !has("talking_head") {
-            let (name, picked) = (projectName, template)
-            closeProject()
-            (projectName, template) = (name, picked)
-        }
         inputURLs = NewProjectMedia().orderedTalkingHead(inputURLs)
         guard !inputURLs.isEmpty || plannable else {
             errorMessage = "Add a script, takes, or screencasts before creating a project."
             return
         }
         commitVocabularyDraft()
+        let head = has("talking_head")
         do {
             let file = try template?.url.map { try Data(contentsOf: $0) }
-            var (b, m) = try ProjectBundle.create(at: dir, scriptSource: scriptURL,
-                                                  inputs: inputURLs, vocabulary: vocabularyHints)
+            var (b, m) = try ProjectBundle.create(at: dir, scriptSource: head ? scriptURL : nil,
+                                                  inputs: head ? inputURLs : [], vocabulary: head ? vocabularyHints : "")
             try file?.write(to: b.templatePath)
+            if !head { closeProject() }
             m.initialScreencastPaths = screencastURLs.map { $0.path }
             m.initialMotionGraphicsPaths = motionGraphicsURLs.map { $0.path }
             m.initialIntroPath = introURL?.path

@@ -11,8 +11,8 @@ It is one small JSON file in `src/graycut/templates/`.
    | `version` | Always `1`. |
    | `name` | The name on the switch in the New Project window. |
    | `description` | One sentence. The window shows it under the switch. |
-   | `files` | The kinds of files the project takes: `talking_head`, `script`, `screencast`, `motion_graphics`, `intro`, `audio`, `video`. Put `video` or `screencast` in the list. The app hides the buttons and groups for kinds that are not there. |
-   | `tracks` | The starting tracks, from bottom to top. Each has an `id`, a `kind` (`video` or `audio`) and a `name`. `gain_db` is the starting volume, from -60 to 12. You can leave it out. |
+   | `files` | The kinds of files the project takes: `talking_head`, `script`, `screencast`, `motion_graphics`, `intro`, `audio`, `video`. Put `video` or `screencast` in the list. Without `talking_head`, the app hides the script and talking-head tools. The media list shows file groups only for the kinds in the list and for files that are already there. |
+   | `tracks` | The starting tracks. List video tracks from bottom to top and audio tracks from top to bottom. Each has an `id`, a `kind` (`video` or `audio`) and a `name`. `gain_db` is the starting volume, from -60 to 12. You can leave it out. |
 
 3. Build the app again with `scripts/make-app.sh`. The template is now on the switch.
 

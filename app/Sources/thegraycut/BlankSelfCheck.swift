@@ -305,7 +305,11 @@ private func checkPicker(in root: URL, clip: URL) async throws {
     for name in setup { try check(!host.has(name), "The Blank setup shows “\(name)”") }
     try check(model.inspectNewProjectFiles([clip], destination: nil) == nil, "Blank takes a dropped file")
     try host.snapshot(root.appendingPathComponent("picker-blank.png"))
-    try check(host.press("Screencast tutorial") && model.newProjectMedia.allURLs.count == 2 && host.has("Ready · 2 files"), "Picking Blank lost the dropped files")
+    model.newProject(at: root)
+    try check(model.errorMessage?.contains("already exists") == true, "Blank takes the place of a folder that is there")
+    try check(host.press("Screencast tutorial") && model.newProjectMedia.allURLs.count == 2 && host.has("Ready · 2 files")
+              && model.vocabularyText == "Kubernetes" && model.videoFolder == root, "A Blank project that was not made lost the tutorial setup")
+    model.errorMessage = nil
 
     func contents(_ dir: URL) throws -> [String] { try FileManager.default.contentsOfDirectory(atPath: dir.path).sorted() }
     try check(host.press("Blank"), "Blank cannot be picked again")
