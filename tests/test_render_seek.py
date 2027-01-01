@@ -24,7 +24,7 @@ class Trace(CancelToken):
 
     def run(self, command, **kwargs):
         command = list(map(str, command))
-        if '-filter_complex_script' in command:
+        if '-/filter_complex' in command:
             if self.original:
                 for option in ('-copyts', '-start_at_zero', '-noaccurate_seek'):
                     while option in command:
@@ -103,7 +103,7 @@ class RenderSeekTests(unittest.TestCase):
         ranges = [(20 + i * 0.2, 20.1 + i * 0.2) for i in range(17)]
         ranges[0], ranges[12] = ranges[12], ranges[0]
         old, new = self.compare(self.source, ranges)
-        commands = [command for command in new.commands if '-filter_complex_script' in command]
+        commands = [command for command in new.commands if '-/filter_complex' in command]
         self.assertEqual(len(commands), 2)
         self.assertLess(sum(new.decoded), sum(old.decoded) / 2)
         for command in commands:

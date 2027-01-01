@@ -378,7 +378,7 @@ def _cut_chunk(base: str, segs: list[EditSegment], clip_path, timebase: int,
     cmd += input_options + ["-i", base]
     if audio_path:
         cmd += input_options + ["-i", audio_path]
-    cmd += ["-filter_complex_script", graph]
+    cmd += ["-/filter_complex", graph]
     for j, tmp in enumerate(tmps):
         cmd += ["-map", f"[cv{j}]", "-map", f"[ca{j}]", "-frames:v", str(durs[j]),
                 "-c:v", "h264_videotoolbox", "-b:v", bitrate, "-tag:v", "avc1",
