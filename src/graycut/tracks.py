@@ -3,6 +3,7 @@ from copy import deepcopy
 from itertools import pairwise
 
 from .models import EditSegment
+from .template import TUTORIAL
 from .timeutil import frames, rational, snap
 
 
@@ -16,9 +17,8 @@ def label(tracks, item):
 
 
 def default_layout(segments, overlays, assets, timebase=30):
-    tracks = [track('v1', 'video', 'Talking head', True), track('v2', 'video', 'Screencasts'),
-              track('v3', 'video', 'Graphics'), track('a1', 'audio', 'Narration', True),
-              {**track('a2', 'audio', 'Graphics sound'), 'gain_db': -10.0}, track('a3', 'audio', 'Source audio')]
+    tracks = [{**track(t['id'], t['kind'], t['name'], t['id'] in ('v1', 'a1')), 'gain_db': float(t.get('gain_db', 0))}
+              for t in TUTORIAL['tracks']]
     from .render import audio_fades
     from .broll_timeline import graphics_audio_allowed
     fades = {s.seg_id: value for s, value in zip(segments, audio_fades(segments, timebase))}
