@@ -376,6 +376,7 @@ func makeMainMenu(delegate: AppDelegate) -> NSMenu {
     recentItem.submenu = recentMenu
     fileMenu.addItem(recentItem)
     fileMenu.addItem(.separator())
+    fileMenu.addItem(withTitle: "New Sequence…", action: #selector(AppDelegate.newSequenceCommand), keyEquivalent: "").target = delegate
     let mediaItem = fileMenu.addItem(withTitle: "Add Media…", action: #selector(AppDelegate.addMediaCommand), keyEquivalent: "i")
     mediaItem.target = delegate
     let graphicsItem = fileMenu.addItem(withTitle: "Import Motion Graphics…",
@@ -546,6 +547,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
             if [#selector(openProjectPanel), #selector(openRecent(_:)), #selector(newProjectPanel)].contains(menuItem.action) {
                 return !model.inspectingNewProject
             }
+            if menuItem.action == #selector(newSequenceCommand) {
+                menuItem.toolTip = model.sequenceBlocker
+                return model.sequenceBlocker == nil && window?.attachedSheet == nil
+            }
             if menuItem.action == #selector(addMediaCommand) { return model.phase == .review && model.canEditTimeline }
             if menuItem.action == #selector(importMotionGraphicsCommand) {
                 return model.phase == .review && model.canEditTimeline && model.importMotionGraphicsBlocker == nil
@@ -576,6 +581,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
             else { openProjectPanel() }
         }
     }
+
+    @objc func newSequenceCommand() { MainActor.assumeIsolated { showMain(); model.showNewSequence = true } }
 
     @objc func addMediaCommand() { MainActor.assumeIsolated { model.chooseProjectMedia() } }
 

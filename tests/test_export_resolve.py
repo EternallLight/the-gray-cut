@@ -422,6 +422,27 @@ class ResolveServerTests(Fixture):
         self.assertIsNone(root.find('.//sourcetrack'))
         self.assertFalse([warning for warning in reply['warnings'] if 'Premiere' in warning or 'channel 1' in warning])
 
+    def test_a_picked_sequence_size_is_in_the_premiere_and_resolve_files(self):
+        tiny_media(self.root, audio=False)
+        self.ready(media=[{'path': str(self.root / 'screen.mp4'), 'role': 'screencast'}])
+        for size in (WIDE, (3840, 2160), (1280, 720), (640, 360), TALL):
+            with self.subTest(size=size):
+                made = self.server.m_sequences_create({'name': f'Picked {size[0]}', 'width': size[0], 'height': size[1]})['sequence']
+                self.fresh(made['id'])
+                self.server.m_edits_apply({'kind': 'timeline_edit', 'action': 'place', 'asset_id': 'screen', 'track_id': 'v2',
+                                           'start_frame': 0})
+                shown = self.timeline()
+                self.assertEqual(shown['sequence_format'], {'width': size[0], 'height': size[1], 'fps': 30})
+                self.assertEqual('tall' in shown, size == TALL)
+                for resolve in (False, True):
+                    out = self.root / 'out.xml'
+                    with patch('graycut.export_tracks._verify_sources'):
+                        self.server.m_export({'out_xml': str(out), 'track_export': True, 'resolve': resolve})
+                    main = ET.parse(out).getroot().find('sequence')
+                    self.assertEqual(main.findtext('name'), made['name'])
+                    self.assertEqual(tuple(int(main.findtext(f'media/video/format/samplecharacteristics/{side}'))
+                                           for side in ('width', 'height')), size)
+
 
 if __name__ == '__main__':
     unittest.main()
