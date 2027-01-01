@@ -569,7 +569,7 @@ def test_initialize_reports_model_and_tools():
         assert set(m) == {"repo", "present", "path", "size_bytes"}, m
         assert m["repo"].startswith("mlx-community/"), m
         t = r["tools"]
-        assert set(t) == {"ffmpeg", "ffprobe"}, t   # values: absolute path or None
+        assert set(t) == {"ffmpeg", "ffprobe", "brew"}, t   # values: absolute path or None
         assert "model.download" in r["capabilities"]["methods"]
     finally:
         c.close()

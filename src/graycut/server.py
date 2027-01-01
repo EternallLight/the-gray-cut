@@ -948,8 +948,7 @@ class Server:
                 "engine": engine,
                 "model": engine["model"],
                 "apiKeys": api_keys,
-                "tools": {"ffmpeg": shutil.which("ffmpeg"),
-                          "ffprobe": shutil.which("ffprobe")}}
+                "tools": {name: shutil.which(name) for name in ("ffmpeg", "ffprobe", "brew")}}
 
     def m_project_open(self, p):
         script, inputs = p.get("script") or None, p.get("inputs")
@@ -1307,9 +1306,9 @@ class Server:
         return self.m_feedback_list({})
 
     def m_ai_providers(self, p):
-        from .ai_provider import detect
-        return {"providers": [detect(name, (p.get("executables") or {}).get(name))
-                              for name in ("claude", "codex")]}
+        from .ai_provider import detect, signed_in
+        found = [detect(name, (p.get("executables") or {}).get(name)) for name in ("claude", "codex")]
+        return {"providers": [{**provider, "signed_in": signed_in(provider)} for provider in found]}
 
     def m_ai_runs(self, p):
         history = self._need_session().history

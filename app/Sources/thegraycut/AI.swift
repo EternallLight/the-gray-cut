@@ -14,7 +14,9 @@ struct AIProvider: Decodable, Identifiable {
     let path: String?
     let version: String?
     let error: String?
+    let signedIn: Bool?
     var id: String { provider }
+    var name: String { provider == "claude" ? "Claude Code" : "Codex" }
 }
 
 struct AIProviders: Decodable { let providers: [AIProvider] }
@@ -215,8 +217,7 @@ struct AISettingsSection: View {
         defer { engine.terminate(); client = nil; busy = false }
         do {
             try engine.start()
-            let paths = settings.aiExecutable.isEmpty ? [:] : [settings.aiProvider: settings.aiExecutable]
-            providers = try await engine.call("ai.providers", ["executables": paths], as: AIProviders.self).providers
+            providers = try await engine.call("ai.providers", ["executables": settings.aiExecutables], as: AIProviders.self).providers
             guard providers.contains(where: { $0.provider == settings.aiProvider && $0.installed && $0.error == nil }) else { models = nil; return }
             var params: [String: Any] = ["provider": settings.aiProvider]
             if !settings.aiExecutable.isEmpty { params["executable"] = settings.aiExecutable }

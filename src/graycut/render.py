@@ -361,9 +361,6 @@ def _cut_chunk(base: str, segs: list[EditSegment], clip_path, timebase: int,
             af += f",afade=t=out:st={dur_s - fade_out / timebase:.6f}:d={fade_out / timebase:.6f}:curve=tri"
         parts.append(af + f"[ca{j}]")
 
-    with tempfile.NamedTemporaryFile("w", suffix=".filtergraph", delete=False) as fh:
-        fh.write(";\n".join(parts))
-        graph = fh.name
     # Atomic publish: ffmpeg writes each clip to a temp sibling, renamed into place
     # only on success. An interrupted run can never leave a half-written file under a
     # valid cache key (a leftover .tmp isn't one) — the poisoned-cache class is closed.
@@ -378,7 +375,7 @@ def _cut_chunk(base: str, segs: list[EditSegment], clip_path, timebase: int,
     cmd += input_options + ["-i", base]
     if audio_path:
         cmd += input_options + ["-i", audio_path]
-    cmd += ["-filter_complex_script", graph]
+    cmd += ["-filter_complex", ";".join(parts)]
     for j, tmp in enumerate(tmps):
         cmd += ["-map", f"[cv{j}]", "-map", f"[ca{j}]", "-frames:v", str(durs[j]),
                 "-c:v", "h264_videotoolbox", "-b:v", bitrate, "-tag:v", "avc1",
@@ -390,7 +387,6 @@ def _cut_chunk(base: str, segs: list[EditSegment], clip_path, timebase: int,
         for tmp, final in zip(tmps, finals):
             os.replace(tmp, final)         # atomic on the cache filesystem
     finally:
-        Path(graph).unlink(missing_ok=True)
         for t in tmps:
             t.unlink(missing_ok=True)      # renamed on success (no-op); removes partials on failure
 

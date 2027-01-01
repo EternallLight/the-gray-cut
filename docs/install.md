@@ -3,7 +3,8 @@
 ## What you need
 
 - A Mac with Apple silicon and macOS 14 or newer
-- `ffmpeg`. With [Homebrew](https://brew.sh), run `brew install ffmpeg`.
+- `ffmpeg`. If it is missing, the app opens **Setup Checklist** and shows a command that gets
+  it, with or without [Homebrew](https://brew.sh).
 - [Claude Code](https://code.claude.com/docs) or [Codex](https://developers.openai.com/codex),
   installed and signed in, for the AI features
 

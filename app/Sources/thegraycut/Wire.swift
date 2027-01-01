@@ -341,7 +341,12 @@ struct InitInfo: Decodable {
         var needsApiKey: Bool { missing.contains("apiKey") }
     }
 
-    struct Tools: Decodable { let ffmpeg: String?; let ffprobe: String? }
+    struct Tools: Decodable {
+        let ffmpeg: String?
+        let ffprobe: String?
+        let brew: String?
+        var missing: [String] { [ffmpeg == nil ? "ffmpeg" : nil, ffprobe == nil ? "ffprobe" : nil].compactMap { $0 } }
+    }
 
     let engine: EngineStatus
     let model: ModelStatus?
