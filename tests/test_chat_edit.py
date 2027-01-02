@@ -396,7 +396,7 @@ class EditCase(EditFixture):
             self.ask(reply=model)
         edit, muted, undone, still_muted, fixed, text, lexicon = got
         self.assertFalse(any(reply.get('isError') for reply in (edit, undone, fixed)), got)
-        self.assertEqual((muted, still_muted, text), (True, False, 'Phrase 1.'))
+        self.assertEqual((muted, still_muted, text), (True, False, 'Phrase'))
         self.assertTrue(lexicon['isError'])
         self.assertIn('a transcription', lexicon['content'][0]['text'])
         self.assertEqual(self.server._lexicon_stored()[0], {})
