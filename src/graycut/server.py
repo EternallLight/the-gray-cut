@@ -182,6 +182,8 @@ def serialize_timeline(segments, by_id, timebase: int = TIMEBASE, *, overlays=()
     shell needs to build an AVMutableComposition. Single-sourced with the spike."""
     from .render import audio_fades
     used = {s.asset_id for s in segments} | {clip.asset_id for clip in overlays}
+    if layout is not None:
+        used |= {clip['asset_id'] for clip in layout['clips']}
     out, cursor = [], 0
     for s, (fade_in, fade_out) in zip(segments, audio_fades(segments, timebase)):
         in_f, out_f = snap(s.source_in_s, s.source_out_s, timebase)
@@ -235,13 +237,6 @@ def serialize_timeline(segments, by_id, timebase: int = TIMEBASE, *, overlays=()
                 clip['effect_plan'] = asdict(_plan(raw, by_id[clip['asset_id']], (w, h), effects))
                 if raw.get('keyframes'):
                     clip['keyframe_plan'] = keyframe_plan(raw, timebase)
-        for clip in layout['clips']:
-            aid = clip['asset_id']
-            if aid not in assets:
-                a = by_id[aid]
-                assets[aid] = dict(id=aid, path=a.path, filename=a.filename, width=a.width, height=a.height,
-                                   is_vfr=a.is_vfr, has_audio=a.has_audio, rotation=a.rotation, fps=dict(num=timebase, den=1),
-                                   problem=_file_problem(a))
     return result
 
 

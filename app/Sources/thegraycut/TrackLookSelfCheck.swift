@@ -21,7 +21,7 @@ func runTrackLookSelfCheck(evidence: String) -> Bool {
     }
     var timeline = Timeline(timebase: rate, segments: segments,
                             assets: ["take": AssetInfo(id: "take", path: "/tmp/1.mp4", filename: "1.mp4", width: 1920, height: 1080,
-                                                       fps: Rational(num: rate, den: 1), isVfr: false, hasAudio: true),
+                                                       fps: Rational(num: 60000, den: 1001), isVfr: false, hasAudio: true),
                                      "sound": AssetInfo(id: "sound", path: "/fixture/voice.wav", filename: "voice.wav", width: 0, height: 0,
                                                         fps: Rational(num: rate, den: 1), isVfr: false, hasAudio: true)],
                             sequenceFormat: SequenceFormat(width: 1920, height: 1080, fps: rate))
@@ -708,6 +708,10 @@ func runTrackLookSelfCheck(evidence: String) -> Bool {
             for label in ["Speed 0.5×", "Speed 1×", "Speed 1.5×", "Speed 2×",
                           selected.linkId == nil ? "Link audio and video" : "Unlink audio and video"] {
                 check(elements(label).contains { $0.accessibilityRole?() == .button }, "\(selected.id): \(label) is not a button")
+            }
+            for label in ["Size", "1920 × 1080", "Frame rate", "59.94 fps", "0 × 0", "30 fps"] {
+                let shown = selected.kind == "video" && !["0 × 0", "30 fps"].contains(label)
+                check(elements(label).isEmpty != shown, "\(theme) \(selected.id): Clip panel \(shown ? "misses" : "shows") \(label)")
             }
             if selected.kind == "audio" {
                 for label in ["Source audio", "Suppressed", "Fade in", "6 frames", "Fade out", "12 frames"] {
