@@ -13,7 +13,7 @@ from pathlib import Path
 
 from .cancel import CancelToken
 from .export_safety import validate_export_paths
-from .export_xmeml import TIMEBASE, sequence_spec
+from .export_xmeml import TIMEBASE, sequence_size
 from .ingest import AUDIO_CACHE_VERSION, AUDIO_TIMING_FILTER, _sha256, audio_input, media_facts
 from .models import Asset, EditSegment
 from .timeutil import snap
@@ -128,32 +128,38 @@ def _verify_sources(used: list[Asset], cancel: CancelToken | None = None, *, ver
     """Chunk cache keys embed each source's probe-time hash — rendering after an
     in-place file swap would silently serve stale chunks. Re-stat every used
     file; on mtime/size drift re-hash, and refuse if the content changed."""
-    changed = []
+    missing, changed = [], []
     for a in used:
         if cancel is not None:
             cancel.check()
         p = Path(a.path)
         try:
             st = p.stat()
+            if not verify_content and (st.st_mtime, st.st_size) == (a.mtime, a.size):
+                continue
+            facts = media_facts(p, cancel)
         except OSError:
-            changed.append(f"{a.filename} (missing)")
+            missing.append(a.filename)
             continue
-        if not verify_content and (st.st_mtime, st.st_size) == (a.mtime, a.size):
-            continue
-        if media_facts(p, cancel)['sha256'] != a.sha256:
+        if facts['sha256'] != a.sha256:
             changed.append(a.filename)
         else:
             # touched/copied, content intact — in-place so ingest's path-keyed
             # external cache (same object) stays fresh instead of re-hashing
             a.mtime, a.size = st.st_mtime, st.st_size
-    if changed:
-        raise SourceChangedError(
-            f"source changed; replay required: {', '.join(changed)}")
+    if missing or changed:
+        raise SourceChangedError(lost_files_text(missing, changed))
+
+
+def lost_files_text(missing, changed):
+    lines = [f"These files {what}: {', '.join(sorted(names))}."
+             for what, names in (('are missing', missing), ('have changed', changed)) if names]
+    return ' '.join(['Cannot export.', *lines, f"Put {'the old files' if changed else 'them'} back, or delete their clips."])
 
 
 def render(segments: list[EditSegment], assets: dict[str, Asset], out_path: str,
            cache_dir: str, timebase: int = TIMEBASE, fade_frames: int | None = None,
-           bitrate: str = BITRATE, log=print, cancel: CancelToken | None = None) -> dict:
+           bitrate: str = BITRATE, log=print, cancel: CancelToken | None = None, size=None) -> dict:
     if any(hasattr(segment, 'timeline_start_frame') for segment in segments):
         raise ValueError('MP4 rendering does not support this track arrangement or audio mix. Use Premiere XML.')
     if not segments:
@@ -168,7 +174,7 @@ def render(segments: list[EditSegment], assets: dict[str, Asset], out_path: str,
         raise RenderError(str(e)) from e
     cache = Path(cache_dir) / "render"
     cache.mkdir(parents=True, exist_ok=True)
-    width, height = sequence_spec(assets)
+    width, height = sequence_size(assets, stored=size)
     fade_frames = MICROFADE_FRAMES if fade_frames is None else fade_frames
     fades = {id(s): pair for s, pair in zip(segments, audio_fades(segments, timebase, fade_frames))}
 

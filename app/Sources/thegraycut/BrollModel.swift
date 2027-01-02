@@ -116,6 +116,7 @@ extension AppModel {
                 let result = try await engine.call("media.add", params, as: EditResult.self)
                 guard self.engine === engine else { return }
                 await applyEditResult(result)
+                if activeSequenceID != MainSequence.id { await refreshSequences() }
                 scheduleBrollWork()
             } catch {
                 showError("Could not add media: \(error)", from: engine)
@@ -148,6 +149,7 @@ extension AppModel {
                 let result = try await engine.call("media.hide", ["media_id": id], as: EditResult.self)
                 guard self.engine === engine else { return }
                 await applyEditResult(result)
+                if activeSequenceID != MainSequence.id { await refreshSequences() }
             } catch { showError("Could not hide media: \(error)", from: engine) }
         }
     }
@@ -460,6 +462,18 @@ extension AppModel {
             adoptMedia(reply.media, order: reply.mediaOrder)
             syncBrollMembership()
             scheduleBrollWork()
+        }
+    }
+
+    func recheckTimelineFiles() {
+        guard let engine, sequenceBlocker == nil, shortsBuildBlocker == nil else { return }
+        let epoch = sequenceEpoch, revision = editRevision
+        Task {
+            guard let fresh = try? await engine.call("timeline.get", as: Timeline.self),
+                  self.engine === engine, sequenceEpoch == epoch, editRevision == revision, let timeline,
+                  fresh.assets.mapValues(\.problem) != timeline.assets.mapValues(\.problem) else { return }
+            await applyInsetTimeline(fresh)
+            fetchWaveforms(fresh)
         }
     }
 

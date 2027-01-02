@@ -136,6 +136,8 @@ func buildTrackAudioMix(_ layout: TrackLayout, timebase: Int, trackIDs: [String:
 
 func isTalkingHead(_ clip: TrackClip) -> Bool { clip.originKind == "segment" || clip.provenance?.kind == "segment" }
 
+func isTake(_ clip: TrackClip) -> Bool { isTalkingHead(clip) && clip.policy != "external" }
+
 func tallWindows(_ clip: TrackClip, tall: TallFacts, input: AVAssetTrack, placed: CMTimeRange, size: CGSize, rate: Int32, greenScreen: GreenScreenLook? = nil) -> [InsetRenderWindow] {
     let whole = CGRect(origin: .zero, size: size)
     let layout = tall.shortsLayout
@@ -172,7 +174,7 @@ func tallWindows(_ clip: TrackClip, tall: TallFacts, input: AVAssetTrack, placed
     }
 }
 
-func buildTrackComposition(_ timeline: Timeline, layout: TrackLayout, soloed: Set<String> = [], cache: PreviewAssetCache = .shared, live: LivePictureGate? = nil, allowMissingAudio: Bool = false) throws -> BuiltPreview {
+func buildTrackComposition(_ timeline: Timeline, layout: TrackLayout, soloed: Set<String> = [], cache: PreviewAssetCache = .shared, live: LivePictureGate? = nil, allowMissingAudio: Bool = false, skipLostFiles: Bool = false) throws -> BuiltPreview {
     var greenScreen = GreenScreenPreparation(timeline.greenScreen)
     let composition = AVMutableComposition()
     let rate = Int32(timeline.timebase)
@@ -195,7 +197,7 @@ func buildTrackComposition(_ timeline: Timeline, layout: TrackLayout, soloed: Se
         var cardWindows: [InsetRenderWindow] = []
         for clip in clips {
             guard let info = timeline.assets[clip.assetId] else { throw AppError("Clip source is missing") }
-            guard clip.visible && !clip.suppressed else { continue }
+            guard clip.visible && !clip.suppressed, !skipLostFiles || info.problem == nil else { continue }
             let start = CMTime(value: Int64(clip.startFrame), timescale: rate)
             let duration = CMTime(value: Int64(clip.durationFrames), timescale: rate)
             let placed = CMTimeRange(start: start, duration: duration)
@@ -218,7 +220,7 @@ func buildTrackComposition(_ timeline: Timeline, layout: TrackLayout, soloed: Se
             let range = CMTimeRange(start: sourceStart, duration: clip.sourceOut.cm - clip.sourceIn.cm)
             try destination.insertTimeRange(range, of: input, at: start)
             destination.scaleTimeRange(CMTimeRange(start: start, duration: range.duration), toDuration: duration)
-            let look = track.kind == "video" && isTalkingHead(clip) && timeline.greenScreen != nil
+            let look = track.kind == "video" && isTake(clip) && timeline.greenScreen != nil
                 ? greenScreen.look(for: input.naturalSize) : nil
             if track.kind == "video", let tall = timeline.tall {
                 let parts = tallWindows(clip, tall: tall, input: input, placed: placed, size: size, rate: rate, greenScreen: look)

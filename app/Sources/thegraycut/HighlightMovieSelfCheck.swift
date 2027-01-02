@@ -304,7 +304,7 @@ func runHighlightMovieSelfCheck(folder: String) async -> Bool {
         try check(model.exportResult == .finished(written: [screenedOutput], notExported: [:]),
                   "native MP4 writes the unchanged silent source")
         let previousOutput = try Data(contentsOf: screenedOutput)
-        let changedSource = AppModel.ExportResult.finished(written: [], notExported: [.mp4: "source changed; replay required: screen.mp4"])
+        let changedSource = AppModel.ExportResult.finished(written: [], notExported: [.mp4: "Cannot export. These files have changed: screen.mp4. Put the old files back, or delete their clips."])
         var sameSizeReplacement = binBytes
         sameSizeReplacement[sameSizeReplacement.startIndex] ^= 1
         try sameSizeReplacement.write(to: screen, options: .atomic)

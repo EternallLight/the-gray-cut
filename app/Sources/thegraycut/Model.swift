@@ -318,7 +318,7 @@ final class AppModel: ObservableObject {
         let live = LiveGraphics()
         live.model = self
         NotificationCenter.default.addObserver(forName: NSApplication.didBecomeActiveNotification, object: nil, queue: .main) { [weak self] _ in
-            MainActor.assumeIsolated { self?.refreshGraphicsState(); self?.recheckMissingMedia() }
+            MainActor.assumeIsolated { self?.refreshGraphicsState(); self?.recheckMissingMedia(); self?.recheckTimelineFiles() }
         }
         return live
     }()
@@ -2075,7 +2075,7 @@ final class AppModel: ObservableObject {
     /// takes, so an alternate that introduces a new take only fetches that one.
     func fetchWaveforms(_ tl: Timeline) {
         guard let engine else { return }
-        let ids = Set(tl.trackLayout?.enabledAudioClips.map { $0.assetId } ?? tl.segments.map { $0.assetId }).subtracting(waveforms.keys)
+        let ids = Set(tl.trackLayout?.enabledAudioClips.map { $0.assetId } ?? tl.segments.map { $0.assetId }).subtracting(waveforms.keys).filter { tl.assets[$0]?.problem == nil }
         guard !ids.isEmpty else { return }
         Task {
             for id in ids {
@@ -2537,7 +2537,7 @@ final class AppModel: ObservableObject {
               }), previous.timebase == tl.timebase, previous.totalSeconds == tl.totalSeconds,
               previous.sequenceFormat.width == tl.sequenceFormat.width, previous.sequenceFormat.height == tl.sequenceFormat.height,
               previous.sequenceFormat.fps == tl.sequenceFormat.fps, previous.insets == tl.insets, previous.insetCrops == tl.insetCrops,
-              previous.tall == tl.tall, previous.captions == tl.captions, layout.clips.allSatisfy({ previous.assets[$0.assetId]?.path == tl.assets[$0.assetId]?.path }) else { return false }
+              previous.tall == tl.tall, previous.captions == tl.captions, layout.clips.allSatisfy({ previous.assets[$0.assetId]?.path == tl.assets[$0.assetId]?.path && previous.assets[$0.assetId]?.problem == tl.assets[$0.assetId]?.problem }) else { return false }
         item.audioMix = buildTrackAudioMix(layout, timebase: tl.timebase, trackIDs: previewAudioTrackIDs, soloed: soloTrackIDs)
         trackPreviewTimeline = tl
         trackPreviewTimeline?.audioPaths = tl.audioPaths ?? previous.audioPaths
@@ -2612,7 +2612,9 @@ final class AppModel: ObservableObject {
         // across an edit (clamped to the new total), so it never jumps on
         // screen — content shifts underneath it instead
         let newS = min(playheadS, r.timeline.totalSeconds)
+        let resized = timeline.map { $0.sequenceFormat != r.timeline.sequenceFormat } ?? false
         timeline = r.timeline
+        if resized { Task { await refreshSequences() } }
         if let gap = selectedTrackGap, trackGap(on: gap.trackId, at: gap.startFrame) != gap { clearSelection() }
         let replyClips = r.timeline.trackLayout?.clips ?? []
         landingClips.removeAll { clip in
@@ -2699,7 +2701,7 @@ final class AppModel: ObservableObject {
         }
         let tracks = Dictionary(uniqueKeysWithValues: layout.tracks.map { ($0.id, $0) })
         return layout.enabledAudioClips.allSatisfy { clip in
-            timeline.audioPaths?[clip.assetId]?[tracks[clip.trackId]?.audioKey(clip) ?? clip.audioPolicy] != nil
+            timeline.assets[clip.assetId]?.problem != nil || timeline.audioPaths?[clip.assetId]?[tracks[clip.trackId]?.audioKey(clip) ?? clip.audioPolicy] != nil
         }
     }
 
@@ -3150,6 +3152,7 @@ final class AppModel: ObservableObject {
 
     func showExportOptions() {
         guard !aiBusy, !isExporting, !showExportModal, defaultExportDir != nil else { return }
+        recheckTimelineFiles()
         exportResult = .selection
         showExportModal = true
     }

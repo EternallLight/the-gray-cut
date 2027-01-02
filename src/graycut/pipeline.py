@@ -33,6 +33,7 @@ from .rescue import rescue_uncovered
 from .scorer import ScorerWeights, ScoringContext
 from .script_norm import normalize_script, vocab_prompt
 from .settings import load as load_settings
+from .sequences import MAIN, stored_size
 from .selection import enforce_source_order, select_weighted
 from .store import atomic_write, load_json
 from .trim import make_segments
@@ -422,7 +423,8 @@ def apply_project_edits(base, st: AlignState, project: str):
     ctx = EditContext(st.spoken_by_asset, span_by_id, st.by_id, TIMEBASE, st.regions_by_asset,
                       history.source_generation, st.corrected, st.tokens, st.script_sha,
                       initial_media=load_bin(project).entries, whole_bin=True, retain_orphaned_media=True,
-                      attempts=st.attempts, trim_context=getattr(st, "ctx", None), graphics=load_facts(project))
+                      attempts=st.attempts, trim_context=getattr(st, "ctx", None), graphics=load_facts(project),
+                      frame_size=stored_size(project, MAIN, ops))
     state = replay_edits(base, ops, ctx)
     post, log, assets = state.segments, state.log, state.assets
     st.corrected = corrected_stream(ctx, state.corrections)
@@ -471,7 +473,7 @@ def align(script: str | None, inputs: list[str], out_xml: str, out_otio: str,
     from .broll_inset import XML_INSET_WARNINGS, inset_appearances
     appearances, crops, warnings = inset_appearances(project, segments, overlays, assets, TIMEBASE)
     write_xmeml(segments, assets, span_by_id, out_xml, overlays=overlays,
-                insets=appearances, inset_crops=crops)
+                insets=appearances, inset_crops=crops, size=stored_size(project, MAIN))
     write_otio(segments, assets, out_otio, overlays=overlays)
     if appearances:
         warnings.extend(XML_INSET_WARNINGS)
@@ -507,7 +509,8 @@ def render_cut(script: str | None, inputs: list[str], out_mp4: str, project: str
     segments, _elog, assets, overlays = apply_project_edits(segments, st, project)
 
     log(f"[9/9] render MP4 ({len(segments)} segments)…")
-    r = render(segments, assets, out_mp4, str(Path(project) / "cache"), log=log)
+    r = render(segments, assets, out_mp4, str(Path(project) / "cache"), log=log,
+               size=stored_size(project, MAIN))
     from .broll_inset import inset_appearances
     appearances, _, warnings = inset_appearances(project, segments, overlays, assets, TIMEBASE)
     if appearances:

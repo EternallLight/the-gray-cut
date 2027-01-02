@@ -16,6 +16,7 @@ from graycut.export_xmeml import write_xmeml
 from graycut.ingest import external_asset
 from graycut.models import Asset, EditSegment, SpokenToken
 from graycut.script_norm import normalize_script
+from graycut.sequences import MAIN, load_sequences, save_sequences
 from graycut.server import RpcError, Server
 from graycut.words import CorrectedWord
 
@@ -49,8 +50,8 @@ class ProjectSteps:
                              spans=spans, attempts=[])
         return st, [EditSegment(take.id, 0, 0, 2, 0, 0, 1, seg_id='0')], {s.span_id: s for s in spans}, {}, {}
 
-    def open(self, takes=False, media=None):
-        payload = {'project': str(self.project), 'script': str(self.script),
+    def open(self, takes=False, media=None, sequence=MAIN):
+        payload = {'project': str(self.project), 'script': str(self.script), 'sequence': sequence,
                    'inputs': [str(self.root / '1.mp4')] if takes else []}
         if media is not None:
             payload['media'] = [{'path': str(self.root / name), 'role': role} for name, role in media]
@@ -352,6 +353,42 @@ class SequenceSizeTests(ProjectSteps, unittest.TestCase):
         self.assertEqual(self.exported(), (128, 72))
         self.edit(action='place', asset_id=self.role('screencast'), track_id='v2', start_frame=400)
         self.assertEqual(self.exported(), (128, 72))
+
+    def test_an_edited_cut_keeps_its_size_when_the_take_changes(self):
+        self.open(takes=True)
+        media(self.root / '1.mp4', '64x36')
+        self.open(takes=True)
+        self.assertEqual(self.size(), (64, 36))
+        self.server.m_edits_apply({'kind': 'mark', 'span_id': 0, 'mark': 'needs-review'})
+        media(self.root / '1.mp4', '128x72')
+        self.open(takes=True)
+        video = self.root / 'out.mp4'
+        self.server._render({'out': str(video)})
+        drawn = external_asset(str(video))
+        self.assertEqual((self.size(), self.exported(), (drawn.width, drawn.height)), ((64, 36),) * 3)
+
+    def test_an_old_cut_that_opens_on_another_sequence_keeps_its_size(self):
+        media(self.root / '1.mp4', '64x36')
+        self.open(takes=True)
+        self.server.m_edits_apply({'kind': 'mark', 'span_id': 0, 'mark': 'needs-review'})
+        other = self.server.m_sequences_create({'name': 'Other', 'shape': 'wide'})['sequence']['id']
+        entries = load_sequences(self.project)
+        del entries[0]['size']
+        save_sequences(self.project, entries)
+        self.open(takes=True, sequence=other)
+        media(self.root / '1.mp4', '128x72')
+        self.open(takes=True)
+        self.assertEqual((self.size(), self.exported()), ((64, 36),) * 2)
+
+    def test_a_tutorial_filmed_upright_is_not_a_short(self):
+        media(self.root / '1.mp4', '1080x1920')
+        self.open(takes=True)
+        self.server.m_edits_apply({'kind': 'mark', 'span_id': 0, 'mark': 'needs-review'})
+        self.open(takes=True)
+        self.assertEqual(self.server._last.ctx.frame_size, (1080, 1920))
+        self.assertNotIn('tall', self.server.m_timeline_get({}))
+        self.assertNotIn('shorts_layout', self.server.m_sequences_list({})['sequences'][0])
+        self.assertEqual(self.server._export_refusals(self.server._last), {})
 
 
 if __name__ == '__main__':

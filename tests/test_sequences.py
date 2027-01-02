@@ -10,7 +10,7 @@ from graycut.edits import (EditContext, EditHistory, HistoryError, check_script_
 from graycut.broll_timeline import OverlayClip
 from graycut.models import Asset, EditSegment
 from graycut.script_norm import normalize_script
-from graycut.sequences import MAIN, PER_SEQUENCE, load_sequences, save_sequences, sequence_path
+from graycut.sequences import FPS, MAIN, PER_SEQUENCE, load_sequences, save_sequences, sequence_path
 from graycut.tracks import default_layout
 from graycut.words import CorrectedWord
 
@@ -51,6 +51,9 @@ class ResolverTests(unittest.TestCase):
         broken = [
             list(reversed(entries())),
             [{**main, 'width': 1920, 'height': 1080}, entries()[1]],
+            [{**main, 'size': [1920, 1080]}, entries()[1]],
+            [{**main, 'size': {'width': 1920, 'height': 0, 'step': 1}}, entries()[1]],
+            entries(fps={'num': 25, 'den': 1}),
             entries() + [entries()[1]],
             entries(name='  '),
             entries(name='x' * 101),
@@ -61,7 +64,7 @@ class ResolverTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 load_sequences(self.root)
         save_sequences(self.root, entries())
-        self.assertEqual(load_sequences(self.root), entries())
+        self.assertEqual(load_sequences(self.root), [{**item, 'fps': FPS} for item in entries()])
 
     def test_only_the_resolver_names_per_sequence_files(self):
         names = ('edits.json', 'edits.required', 'edits.lock', 'transcript.edited.md', 'script.edited.md',

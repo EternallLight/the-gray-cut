@@ -40,6 +40,7 @@ from .motion_graphics import scene_name
 from .script_norm import parse_vocabulary
 from .server import BUSY, INVALID_EDIT, INVALID_PARAMS, RpcError, lexicon_hash
 from .store import atomic_write, load_json
+from .template import TUTORIAL
 from .tall import CARD, FACE_REST, FRAME, SHORTS_LAYOUTS, area_centre, is_talking_head, scaled_point, tall_facts
 from .edits import FOOTPRINT_KINDS, MARKS
 from .tracks import label
@@ -1373,7 +1374,9 @@ def _shown_media(last):
 
 
 def _size(last):
-    return sequence_size(last.assets, _shown_media(last), getattr(getattr(last, 'ctx', None), 'frame_size', None))
+    ctx = getattr(last, 'ctx', None)
+    media = last.media.values() if 'talking_head' in getattr(ctx, 'template', TUTORIAL)['files'] else _shown_media(last)
+    return sequence_size(last.assets, media, getattr(ctx, 'frame_size', None))
 
 
 def _panel_round(value):

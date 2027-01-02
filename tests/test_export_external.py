@@ -15,7 +15,7 @@ from pathlib import Path
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "src"))
 
-from graycut.export_xmeml import sequence_spec, write_xmeml
+from graycut.export_xmeml import sequence_size, write_xmeml
 from graycut.models import Asset, EditSegment
 
 TMP = Path(tempfile.mkdtemp())
@@ -64,7 +64,7 @@ def test_sequence_format_from_first_take_not_first_segment():
 
 def test_sequence_format_rotation_aware():
     take = _take(rotation=90)
-    assert sequence_spec({take.id: take}) == (1080, 1920)
+    assert sequence_size({take.id: take}) == (1080, 1920)
     root = _export([take], [_seg(take)])
     sc = root.find(".//video/format/samplecharacteristics")
     assert (sc.findtext("width"), sc.findtext("height")) == ("1080", "1920")

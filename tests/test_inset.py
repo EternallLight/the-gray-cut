@@ -420,10 +420,10 @@ class InsetTests(unittest.TestCase):
         sources = inset_sources(str(self.project), self.segments, self.assets, 30)
         take = next(s for s in sources['sources'] if s['asset_id'] == 'take')
         self.assertEqual(take['status'], 'unprepared')
-        self.assertIn('source changed', take['error'])
+        self.assertIn('Source has changed', take['error'])
         appearances, _, warnings = inset_appearances(str(self.project), self.segments, self.overlays, self.assets, 30)
         self.assertEqual(appearances, [])
-        self.assertTrue(any('take.mp4' in warning and 'source changed' in warning for warning in warnings))
+        self.assertTrue(any('take.mp4' in warning and 'Source has changed' in warning for warning in warnings))
         with self.assertRaises(InsetError):
             self.analyze()
         self.assertEqual((self.project / 'insets.json').read_bytes(), before)

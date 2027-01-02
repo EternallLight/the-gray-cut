@@ -467,7 +467,7 @@ def test_changed_source_refuses_render_touched_source_ok():
         render(segs, {a.id: a}, str(cache / "out3.mp4"), str(cache))
         assert False, "expected SourceChangedError"
     except SourceChangedError as e:
-        assert "replay required" in str(e), str(e)
+        assert "These files have changed: take.mp4." in str(e), str(e)
 
 
 if __name__ == "__main__":

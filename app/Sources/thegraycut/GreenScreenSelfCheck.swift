@@ -5,12 +5,12 @@ import ImageIO
 private let check709 = CGColorSpace(name: "kCGColorSpaceCoreMedia709" as CFString) ?? CGColorSpace(name: CGColorSpace.itur_709)!
 private let checkSRGB = CGColorSpace(name: CGColorSpace.sRGB)!
 
-private func checkFrame(_ asset: AVAsset, composition: AVVideoComposition? = nil) throws -> CGImage {
+private func checkFrame(_ asset: AVAsset, composition: AVVideoComposition? = nil, frame: Int64 = 5) throws -> CGImage {
     let generator = AVAssetImageGenerator(asset: asset)
     generator.videoComposition = composition
     generator.requestedTimeToleranceBefore = .zero
     generator.requestedTimeToleranceAfter = .zero
-    return try generator.copyCGImage(at: CMTime(value: 5, timescale: 30), actualTime: nil)
+    return try generator.copyCGImage(at: CMTime(value: frame, timescale: 30), actualTime: nil)
 }
 
 private func writeCheckPNG(_ image: CGImage, to url: URL) throws {
@@ -243,6 +243,39 @@ func runGreenScreenSelfCheck(folder: String, settings: GreenScreenSettings) asyn
         try checkClose(pixels[sourcePoints[2]], backgroundRGB, tolerance: 10, label: "MP4 right crop")
         try checkClose(pixels[sourcePoints[1]], [152, 144, 187], tolerance: 12, label: "MP4 graded skin")
         print("PASS native MP4 routing and decoded frame")
+
+        let cut: [(id: String, origin: String, policy: String)] = [
+            ("take", "segment", "speech"), ("pasted take", "placed", "speech"),
+            ("intro", "segment", "external"), ("pasted intro", "placed", "external")
+        ]
+        for (layout, points) in [("main", sourcePoints), ("tall", [(58, 960), (485, 960)])] {
+            var value = timeline(layout, intensity: 70)
+            if layout == "tall" { value.tall = TallFacts(stacked: [], panelClips: [], faces: [:], headTrack: "v1") }
+            value.trackLayout!.clips = cut.enumerated().map { index, piece in
+                var clip = clip("take", track: "v1", head: true)
+                clip.id = piece.id
+                clip.originKind = piece.origin
+                clip.policy = piece.policy
+                clip.startFrame = index * 12
+                if piece.origin == "placed" { clip.provenance = ClipProvenance(kind: "segment", originId: "take", spanId: nil) }
+                return clip
+            }
+            let built = try buildComposition(value)
+            let movie = root.appendingPathComponent("intro-\(layout).mp4")
+            try await writeNativeMovie(value, to: movie)
+            for (index, piece) in cut.enumerated() {
+                let frame = Int64(index * 12 + 5)
+                let shown = try CheckPixels(checkFrame(built.comp, composition: built.video, frame: frame))
+                let saved = try CheckPixels(checkFrame(AVURLAsset(url: movie), frame: frame))
+                let keyed = [backgroundRGB, [152, 144, 187], backgroundRGB]
+                for (number, point) in points.enumerated() {
+                    let expected = piece.policy == "external" ? rawPixels[sourcePoints[number]] : keyed[number]
+                    try checkClose(shown[point], expected, tolerance: 7, label: "\(layout) player \(piece.id) at \(point)")
+                    try checkClose(saved[point], expected, tolerance: 12, label: "\(layout) MP4 \(piece.id) at \(point)")
+                }
+            }
+            print("PASS \(layout) player and MP4 key only the takes, not an intro")
+        }
 
         let look = try GreenScreenLook(configuration(70), sourceSize: CGSize(width: 3840, height: 2160), lut: parsedLUT)
         let cost = try checkCost(rawFrame, look: look)
