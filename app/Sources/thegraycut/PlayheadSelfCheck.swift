@@ -256,6 +256,147 @@ private func checkPausedPictures(_ root: URL, check: (Bool, String) -> Void) asy
 }
 
 @MainActor
+private func checkTimelineEnds(_ timeline: Timeline, check: (Bool, String) -> Void) async throws {
+    let app = NSApplication.shared
+    app.setActivationPolicy(.regular)
+    app.finishLaunching()
+    app.activate(ignoringOtherApps: true)
+    let window = NSWindow(contentRect: NSRect(x: -6000, y: -6000, width: 1000, height: 60), styleMask: .titled, backing: .buffered, defer: false)
+    window.isReleasedWhenClosed = false
+    defer { window.orderOut(nil); window.contentView = nil }
+    app.accessibilitySetValue(true, forAttribute: NSAccessibility.Attribute(rawValue: "AXEnhancedUserInterface"))
+    let bar = InspectorHost(window: window)
+    func open(_ timeline: Timeline) async throws -> AppModel {
+        let model = try await openPlayhead(timeline)
+        window.contentView = NSHostingView(rootView: TransportBar().background(ShortcutKeys()).environmentObject(model))
+        window.makeKeyAndOrderFront(nil)
+        bar.settle()
+        return model
+    }
+    func holds(_ condition: () -> Bool) async throws -> Bool {
+        for _ in 0..<300 {
+            if condition() { return true }
+            try await Task.sleep(nanoseconds: 10_000_000)
+        }
+        return false
+    }
+
+    let model = try await open(timeline)
+    defer { model.teardown() }
+    guard let player = model.player else { throw AppError("The end check has no player") }
+    var seen: [Double] = []
+    let moves = model.line.$playheadS.dropFirst().sink { seen.append($0) }
+    defer { moves.cancel() }
+    func state() -> String {
+        "rate \(player.rate), playing \(model.isPlaying), playhead \(model.playheadS), player \(player.currentTime().seconds), button \(bar.has("Play") ? "Play" : "Pause")"
+    }
+    func space() { window.sendTestKey(49) }
+    func button() { _ = bar.press(model.isPlaying ? "Pause" : "Play") }
+    func stops(_ name: String, at end: Double) async throws {
+        let stopped = try await holds { player.rate == 0 && !model.isPlaying && abs(model.playheadS-end) < 0.01 }
+        bar.settle()
+        check(stopped && bar.has("Play"), "\(name): playing did not stop at \(end): \(state())")
+    }
+    func plays(_ name: String, from start: Double) async throws {
+        let moved = try await holds { player.rate > 0 && model.isPlaying && (start+0.05..<start+1).contains(model.playheadS) }
+        check(moved && seen.allSatisfy { $0 >= start }, "\(name): playing did not go on from \(start): \(state()), lowest \(seen.min() ?? -1)")
+    }
+    func runOut(_ end: Double = 3) async throws {
+        model.pausePlayback()
+        model.playStretch(from: end-0.3, to: nil)
+        try await stops("run out", at: end)
+        seen = []
+    }
+
+    model.seek(toSeconds: 2.6)
+    space()
+    try await stops("Space", at: 3)
+    for (name, press) in [("Space", space), ("the button", button), ("L", { window.sendTestKey(37) })] {
+        try await runOut()
+        press()
+        try await plays("\(name) at the end", from: 0)
+    }
+
+    model.pausePlayback()
+    try await Task.sleep(nanoseconds: 100_000_000)
+    let middle = model.playheadS
+    seen = []
+    space()
+    try await plays("Space in the middle", from: middle)
+
+    for back in [0.3, 1.0/30] {
+        try await runOut()
+        model.seek(toSeconds: 3-back)
+        space()
+        try await stops("\(back) s before the end", at: 3)
+        check(seen.allSatisfy { $0 >= 3-back }, "\(back) s before the end: playing started over: \(seen.min() ?? -1)")
+    }
+
+    model.playStretch(from: 2.6, to: 3)
+    try await stops("a part that ends with the timeline", at: 3)
+    seen = []
+    model.playStretch(from: 1, to: 1.3)
+    try await plays("a part after the end", from: 1)
+    try await stops("a part after the end", at: 1.3)
+
+    try await runOut()
+    space()
+    let hidden = model.captureSequence()
+    try await Task.sleep(nanoseconds: 500_000_000)
+    check(player.rate == 0, "A hidden sequence started playing")
+    model.showSequence(hidden)
+    try await runOut()
+    space()
+    try await plays("Space at the end of a sequence shown again", from: 0)
+
+    model.seek(toSeconds: 0.3)
+    window.sendTestKey(38)
+    try await stops("J", at: 0)
+    window.sendTestKey(38)
+    try await stops("J at the start", at: 0)
+
+    var shorter = timeline
+    shorter.trackLayout!.clips.removeAll { $0.startFrame >= 60 }
+    func edit(_ timeline: Timeline) async throws {
+        let old = player.currentItem
+        model.timeline = timeline
+        model.prepareShownAudio()
+        guard try await holds({ player.currentItem !== old && !model.previewRebuilding }) else { throw AppError("The edit never reached the player") }
+    }
+    model.seek(toSeconds: 2.1)
+    space()
+    try await edit(shorter)
+    try await stops("an edit that cuts the end off", at: 2)
+    seen = []
+    space()
+    try await plays("Space after that edit", from: 0)
+    try await runOut(2)
+    try await edit(timeline)
+    space()
+    try await plays("Space after an edit that adds to the end", from: 2)
+    try await runOut()
+    try await edit(shorter)
+    seen = []
+    space()
+    try await plays("Space right after an edit at the end", from: 0)
+
+    try await runOut(2)
+    space()
+    model.teardown()
+    try await Task.sleep(nanoseconds: 500_000_000)
+    check(player.rate == 0, "A closed project started playing")
+
+    var empty = timeline
+    empty.trackLayout!.clips = []
+    let blank = try await open(empty)
+    defer { blank.teardown() }
+    space()
+    try await Task.sleep(nanoseconds: 300_000_000)
+    bar.settle()
+    check(!blank.isPlaying && bar.has("Play"), "An empty timeline: playing \(blank.isPlaying), rate \(blank.player?.rate ?? -1), duration \(blank.player?.currentItem?.duration.seconds ?? -1)")
+}
+
+@MainActor
 private func measureScrub(_ take: URL) async throws {
     guard let video = try await AVURLAsset(url: take).loadTracks(withMediaType: .video).first else { throw AppError("The take has no picture") }
     let (size, range, rate) = try await video.load(.naturalSize, .timeRange, .nominalFrameRate)
@@ -426,9 +567,11 @@ func runPlayheadSelfCheck(evidence: String) async -> Bool {
         try await until("Playback did not reach the timeline start") { model.line.playheadS < 0.4 && player.rate == 0 }
         try await Task.sleep(nanoseconds: 300_000_000)
         agree("timeline start")
+        try await checkTimelineEnds(playheadTimeline(file, size: CGSize(width: 160, height: 90), fps: Rational(num: 30, den: 1), trackIDs: ["v1"], clips: 3, frames: 30),
+                                    check: check)
     } catch { failures.append("\(error)") }
     failures.forEach { print("FAIL  playhead: \($0)") }
-    if failures.isEmpty { print("PASS  the playhead line moves smoothly, its slow followers do not, a drag ends on the exact frame, and a paused player shows the picture under the playhead") }
+    if failures.isEmpty { print("PASS  the playhead line moves smoothly, its slow followers do not, a drag ends on the exact frame, a paused player shows the picture under the playhead, and playing stops at the end and starts over") }
     return failures.isEmpty
 }
 #endif
