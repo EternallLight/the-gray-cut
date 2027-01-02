@@ -255,11 +255,15 @@ private func played(_ model: AppModel) throws -> [String: (picture: Bool, sound:
     pictures.requestedTimeToleranceAfter = .zero
     return try lostClipStarts.mapValues { start in
         let image = try pictures.copyCGImage(at: CMTime(seconds: start + 1.5, preferredTimescale: 600), actualTime: nil)
-        var pixel = [UInt8](repeating: 0, count: 4)
-        CGContext(data: &pixel, width: 1, height: 1, bitsPerComponent: 8, bytesPerRow: 4, space: CGColorSpaceCreateDeviceRGB(),
-                  bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)!.draw(image, in: CGRect(x: 0, y: 0, width: 1, height: 1))
-        return (pixel.prefix(3).contains { $0 > 40 }, try loudness(item.asset, mix: item.audioMix, at: start + 1) > 0.001)
+        return (lit(image), try loudness(item.asset, mix: item.audioMix, at: start + 1) > 0.001)
     }
+}
+
+private func lit(_ image: CGImage) -> Bool {
+    var pixel = [UInt8](repeating: 0, count: 4)
+    CGContext(data: &pixel, width: 1, height: 1, bitsPerComponent: 8, bytesPerRow: 4, space: CGColorSpaceCreateDeviceRGB(),
+              bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)!.draw(image, in: CGRect(x: 0, y: 0, width: 1, height: 1))
+    return pixel.prefix(3).contains { $0 > 40 }
 }
 
 private func loudness(_ asset: AVAsset, mix: AVAudioMix?, at second: Double) throws -> Float {
@@ -399,6 +403,7 @@ private func checkLostFiles(in root: URL, clips: (holiday: URL, beach: URL, musi
     try await open(single, in: model)
     try await wait("the player of a project without any file", model) { model.player?.currentItem?.status == .readyToPlay }
     try check(placed(model).count == 1 && model.errorMessage == nil, "A project without any file shows “\(model.errorMessage ?? "no clip")”")
+    try check(try await !lit(renderTimelineStill(model.timeline!, at: 1, crop: nil, width: 320)), "A still without any file is not black")
     try files.moveItem(at: away, to: clips.silent)
     try await comeBack(nil)
     model.closeProject()
