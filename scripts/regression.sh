@@ -70,6 +70,7 @@ editor_selfcheck --clipboard-selfcheck "$RUN_FAILURE_SCRATCH/clipboard"
 editor_selfcheck --clipboard-selection-selfcheck
 editor_selfcheck --clipboard-sequence-selfcheck
 editor_selfcheck --tools-selfcheck "$RUN_FAILURE_SCRATCH/tools"
+editor_selfcheck --clip-menu-selfcheck
 selfcheck --file-removal-selfcheck
 selfcheck --ai-ui-selfcheck
 selfcheck --chat-selfcheck

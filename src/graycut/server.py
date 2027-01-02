@@ -3947,6 +3947,11 @@ class Server:
                 candidate['clips'].sort(key=lambda c: c['id'])
             if after == before:
                 return self._edit_result()
+        closing = op.get('kind') == 'timeline_edit' and op.get('action') == 'delete_clips' and op.get('close')
+        if closing:
+            from .tracks import copy_layout, delete_group, resolve_clip_group
+            layout = copy_layout(self._track_layout(last))
+            blocker = delete_group(layout, resolve_clip_group(layout, op['clip_ids']), True)
         if op['kind'] == 'group':
             inner_ops, segments = [], last.segments
             for inner in op['ops']:
@@ -3982,6 +3987,8 @@ class Server:
         if op.get('kind') == 'timeline_edit' and op.get('action') in {'paste_clips', 'clone_clips'}:
             res['created_clip_ids'] = [c['id'] for c in sorted(trial.layout['clips'], key=lambda c: c['kind'] != 'video')
                                        if c['id'].removeprefix('audio:').startswith(f"copy:{op['id']}:")]
+        if closing:
+            res['blocking_clip_id'] = blocker
         return res
 
     def _with_policies(self, steps):

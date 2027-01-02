@@ -76,6 +76,7 @@ if arguments.contains("--clipboard-selection-selfcheck") {
 if let i = arguments.firstIndex(of: "--clipboard-selfcheck"), i+1 < arguments.count {
     exit(MainActor.assumeIsolated { runClipboardSelfCheck(evidence: arguments[i+1]) ? 0 : 1 })
 }
+if arguments.contains("--clip-menu-selfcheck") { exit(MainActor.assumeIsolated { runClipMenuSelfCheck() ? 0 : 1 }) }
 if let i = arguments.firstIndex(of: "--tools-selfcheck"), i+1 < arguments.count {
     exit(MainActor.assumeIsolated { runToolsSelfCheck(evidence: arguments[i+1]) ? 0 : 1 })
 }
@@ -424,6 +425,8 @@ func makeMainMenu(delegate: AppDelegate) -> NSMenu {
     chatItem.keyEquivalentModifierMask = [.command, .shift]
     let editItem = NSMenuItem(); editItem.submenu = editMenu; main.addItem(editItem)
 
+    let clipItem = NSMenuItem(); clipItem.submenu = ClipMenu(target: delegate); main.addItem(clipItem)
+
     let timelineMenu = NSMenu(title: "Timeline")
     for command in TrackCommand.allCases {
         if [.rename, .moveUp, .delete].contains(command) { timelineMenu.addItem(.separator()) }
@@ -612,6 +615,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
                 menuItem.state = on == true ? .on : .off
                 return track.map(command.applies) == true && model.canEditTimeline && !(NSApp.keyWindow?.firstResponder is NSTextView)
             }
+            if let command = menuItem.representedObject as? ClipCommand {
+                menuItem.title = model.menuTitle(command)
+                menuItem.state = command == .talkingHead && model.canPerform(command) && model.selectedOverlay?.talkingHead == true ? .on : .off
+                menuItem.isHidden = command.needsScreencasts && !model.has("screencast")
+                return NSApp.keyWindow === window && window?.attachedSheet == nil && model.canPerform(command)
+            }
             if [#selector(showChat), #selector(addToChat)].contains(menuItem.action) { return model.phase == .review }
             if menuItem.action == #selector(zoomTimeline(_:)) {
                 return model.phase == .review && model.timeline?.trackLayout != nil && NSApp.keyWindow === window && !(window.firstResponder is NSTextView)
@@ -642,6 +651,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
     @objc func trackCommand(_ sender: NSMenuItem) {
         MainActor.assumeIsolated {
             if let command = TrackCommand(rawValue: sender.tag), let track = model.selectedTrack { model.perform(command, on: track) }
+        }
+    }
+
+    @objc func clipCommand(_ sender: NSMenuItem) {
+        MainActor.assumeIsolated {
+            if let command = sender.representedObject as? ClipCommand { model.perform(command) }
         }
     }
 

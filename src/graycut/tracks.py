@@ -753,6 +753,47 @@ def slide_limits(layout, group):
     return lower, upper
 
 
+def delete_group(result, group, close):
+    removed = {c['id'] for c in group}
+    clips = result['clips'] = [c for c in result['clips'] if c['id'] not in removed]
+    result['removed'] = sorted(set(result.get('removed', [])) | removed)
+    if not close:
+        return None
+    order = {t['id']: i for i, t in enumerate(result['tracks'])}
+    shown = {t['id'] for t in result['tracks'] if t['kind'] == 'video' and t['visible']}
+    playing = [c for c in clips if c['track_id'] in shown and c['visible'] and not c['suppressed']]
+    pictures = {c['link_id'] for c in group if c['kind'] == 'video' and c.get('link_id')}
+    spans = []
+    for clip in sorted(group, key=lambda c: c['start_frame']):
+        video = clip['kind'] == 'video'
+        if (not video and clip.get('link_id') in pictures
+                or any(overlaps(c, clip) and (not video or order[c['track_id']] < order[clip['track_id']]) for c in playing)):
+            continue
+        first, last = clip['start_frame'], clip['start_frame']+clip['duration_frames']
+        if spans and first <= spans[-1][1]:
+            spans[-1][1] = max(spans[-1][1], last)
+        else:
+            spans.append([first, last])
+    locked = {t['id'] for t in result['tracks'] if t['locked']}
+    blocker = None
+    for first, last in reversed(spans):
+        later = [c['id'] for c in clips if c['start_frame'] >= last and c['track_id'] not in locked]
+        if not later:
+            continue
+        later = resolve_clip_group(result, later)
+        delta = max(first-last, slide_limits(result, later)[0])
+        if delta > first-last:
+            moving, edges = {c['id'] for c in later}, {(c['track_id'], c['start_frame']+delta) for c in later}
+            blocker = next((c['id'] for c in clips if c['id'] not in moving
+                            and (c['track_id'], c['start_frame']+c['duration_frames']) in edges),
+                           min(later, key=lambda c: c['start_frame'])['id'])
+        if delta:
+            for clip in later:
+                clip['start_frame'] += delta
+                clip['manual'] = True
+    return blocker
+
+
 KEYFRAME_SETTINGS = {'scale': 2, 'position': 3, 'opacity': 2}
 BATCH_STEPS = 256
 BATCH_ACTIONS = {'place', 'move_clips', 'delete_clips', 'split_clips', 'trim', 'speed', 'audio_enabled', 'ripple_delete',
@@ -864,9 +905,10 @@ def apply_layout(layout, op, assets, timebase=30, media=(), *, strict=False, fra
                 t['locked'] and any(c['track_id'] == t['id'] for c in group) for t in tracks):
             raise ValueError('A source track is locked. Unlock it to edit its clips.')
         if action == 'delete_clips':
-            removed = {c['id'] for c in group}
-            result['clips'] = [c for c in clips if c['id'] not in removed]
-            result['removed'] = sorted(set(result.get('removed', [])) | removed)
+            close = op.get('close', False)
+            if type(close) is not bool:
+                raise ValueError('close is true or false')
+            delete_group(result, group, close)
         else:
             delta, targets = op.get('delta_frames'), op.get('track_targets', {})
             if type(delta) is not int or abs(delta) > 2**53-1:
@@ -1226,7 +1268,7 @@ def apply_layout(layout, op, assets, timebase=30, media=(), *, strict=False, fra
             old = previous.get(identity.rpartition('~')[0])
         if old is None or old == component:
             continue
-        if (action == 'ripple_delete' and identity not in targets
+        if (action in {'ripple_delete', 'delete_clips'} and identity not in targets
                 and component == {**old, 'start_frame': component['start_frame'], 'manual': True}):
             continue
         component['hand_edited'] = True

@@ -62,15 +62,15 @@ extension NSWindow {
         view?.mouseMoved(with: event)
     }
 
-    func sendTestKey(_ code: CGKeyCode, flags: NSEvent.ModifierFlags = []) {
+    func sendTestKey(_ code: CGKeyCode, flags: NSEvent.ModifierFlags = [], text: String? = nil) {
         HiddenSelfCheck.modifierFlags = flags
         for down in [true, false] {
             let typed = CGEvent(keyboardEventSource: nil, virtualKey: code, keyDown: down)!
             typed.flags = CGEventFlags(rawValue: UInt64(flags.rawValue))
             let event = NSEvent(cgEvent: typed)!
             NSApp.sendEvent(NSEvent.keyEvent(with: event.type, location: .zero, modifierFlags: flags,
-                timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: windowNumber, context: nil, characters: event.characters ?? "",
-                charactersIgnoringModifiers: event.charactersIgnoringModifiers ?? "", isARepeat: false, keyCode: code)!)
+                timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: windowNumber, context: nil, characters: text ?? event.characters ?? "",
+                charactersIgnoringModifiers: text ?? event.charactersIgnoringModifiers ?? "", isARepeat: false, keyCode: code)!)
         }
     }
 }
