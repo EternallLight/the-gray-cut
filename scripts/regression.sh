@@ -58,6 +58,7 @@ selfcheck --playhead-selfcheck "$RUN_FAILURE_SCRATCH/playhead"
 selfcheck --clip-fade-selfcheck "$RUN_FAILURE_SCRATCH/clip-fades"
 selfcheck --track-look-selfcheck "$RUN_FAILURE_SCRATCH/track-look"
 selfcheck --hdr-color-selfcheck "$RUN_FAILURE_SCRATCH/hdr-color"
+selfcheck --green-screen-selfcheck "$RUN_FAILURE_SCRATCH/green-screen"
 selfcheck --look-still-selfcheck "$RUN_FAILURE_SCRATCH/look-still"
 editor_selfcheck() { ! wanted "$1" || /usr/bin/perl -e 'alarm 60; exec @ARGV' lockf -k -t 30 /private/tmp/claude-501/thegraycut-selfcheck.lock ./app/.build/debug/thegraycut "$@"; }
 editor_selfcheck --track-snap-selfcheck
