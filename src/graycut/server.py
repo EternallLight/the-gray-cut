@@ -1110,7 +1110,7 @@ class Server:
         with self._publish():
             self._points = {}
         source = self._prepare_source()
-        if self._sequence() != MAIN and not self._has('talking_head'):
+        if self._sequence() != MAIN:
             self._keep_main_size()
         return self._open_sequence(source, t0)
 
