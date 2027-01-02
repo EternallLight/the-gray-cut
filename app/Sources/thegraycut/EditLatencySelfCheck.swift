@@ -885,7 +885,7 @@ private func measureHistoryLatency(_ model: AppModel, engine: EngineClient, prox
     initialItem.add(initialOutput)
     model.seek(toSeconds: seekTime)
     try await waitUntil("initial displayed frame") {
-        initialOutput.copyPixelBuffer(forItemTime: CMTime(seconds: seekTime, preferredTimescale: 600), itemTimeForDisplay: nil) != nil
+        initialOutput.copyPixelBuffer(forItemTime: pictureTime(seekTime), itemTimeForDisplay: nil) != nil
             && playerLayer(host)?.isReadyForDisplay == true
     }
     initialItem.remove(initialOutput)
@@ -916,7 +916,7 @@ private func measureHistoryLatency(_ model: AppModel, engine: EngineClient, prox
         model.seek(toSeconds: seekTime)
         var pixel: CVPixelBuffer?
         try await waitUntil("changed frame") {
-            pixel = output.copyPixelBuffer(forItemTime: CMTime(seconds: seekTime, preferredTimescale: 600), itemTimeForDisplay: nil)
+            pixel = output.copyPixelBuffer(forItemTime: pictureTime(seekTime), itemTimeForDisplay: nil)
             guard let pixel, playerLayer(host)?.isReadyForDisplay == true else { return false }
             return undo ? frameShade(pixel) > 30 : frameShade(pixel) < 10
         }
