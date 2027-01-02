@@ -118,7 +118,7 @@ private func checkScrubPlayer(_ timeline: Timeline, check: (Bool, String) -> Voi
         }
     }
     func arrived(_ name: String, at s: Double) {
-        check(abs(player.currentTime().seconds-s) <= 1.0/600 && abs(model.playheadS-s) <= 1.0/600 && player.sent.last == [CMTime(seconds: s, preferredTimescale: 600).seconds, 0, 0],
+        check(abs(player.currentTime().seconds-s) <= 1.0/600 && abs(model.playheadS-s) <= 1.0/600 && player.sent.last == [pictureTime(s).seconds, 0, 0],
               "\(name): player \(player.currentTime().seconds), playhead \(model.playheadS), last seek \(player.sent.last ?? []), pointer \(s)")
     }
     try await quiet()
@@ -148,6 +148,111 @@ private func checkScrubPlayer(_ timeline: Timeline, check: (Bool, String) -> Voi
     check(strays.isEmpty, "The playhead left the pointer: \(strays)")
 }
 
+private func numberedMovie(_ file: URL, fps: String) throws {
+    try generate(["-f", "lavfi", "-i", "color=s=160x90:r=\(fps):d=6", "-vf", "geq=lum='if(mod(floor(N/pow(2,floor(X/16))),2),235,16)':cb=128:cr=128",
+                  "-c:v", "libx264", "-g", "250", "-pix_fmt", "yuv420p", file.path], file)
+}
+
+private func pictureNumber(_ image: CGImage) -> Int {
+    let bitmap = NSBitmapImageRep(cgImage: image)
+    return (0..<10).reduce(0) { number, bit in
+        let bright = bitmap.colorAt(x: (bit*16+8)*image.width/160, y: image.height/2)?.usingColorSpace(.deviceRGB)?.greenComponent ?? 0
+        return number + (bright > 0.5 ? 1 << bit : 0)
+    }
+}
+
+@MainActor
+private func checkPausedPictures(_ root: URL, check: (Bool, String) -> Void) async throws {
+    let early = (0..<18_000).filter { pictureTime(Double($0)/30) < CMTime(value: Int64($0), timescale: 30) }
+    check(early.isEmpty, "\(early.count) of 18000 pictures are asked for too early: \(early.prefix(8))")
+
+    let file = root.appendingPathComponent("numbers.mp4"), ntsc = root.appendingPathComponent("numbers-ntsc.mp4")
+    try numberedMovie(file, fps: "30")
+    try numberedMovie(ntsc, fps: "30000/1001")
+    let cut = 11, jump = 100
+    var timeline = playheadTimeline(file, size: CGSize(width: 160, height: 90), fps: Rational(num: 30, den: 1), trackIDs: ["v1"], clips: 2, frames: 60)
+    timeline.trackLayout!.clips[0].durationFrames = cut
+    timeline.trackLayout!.clips[0].sourceOut = Rational(num: cut, den: 30)
+    timeline.trackLayout!.clips[1].startFrame = cut
+    timeline.trackLayout!.clips[1].sourceIn = Rational(num: cut+jump, den: 30)
+    timeline.trackLayout!.clips[1].sourceOut = Rational(num: cut+jump+60, den: 30)
+    func expected(_ frame: Int) -> Int { frame < cut ? frame : frame+jump }
+
+    let model = try await openPlayhead(timeline)
+    defer { model.teardown() }
+    guard let player = model.player else { throw AppError("The picture check has no player") }
+    let context = CIContext()
+    func watch(_ player: AVPlayer) -> (Int) async throws -> Int {
+        let output = AVPlayerItemVideoOutput(pixelBufferAttributes: [kCVPixelBufferPixelFormatTypeKey as String: kCVPixelFormatType_32BGRA])
+        player.currentItem?.add(output)
+        return { wanted in
+            var number = -1
+            for _ in 0..<100 {
+                try await Task.sleep(nanoseconds: 5_000_000)
+                if let buffer = output.copyPixelBuffer(forItemTime: player.currentTime(), itemTimeForDisplay: nil) {
+                    let image = CIImage(cvPixelBuffer: buffer)
+                    number = context.createCGImage(image, from: image.extent).map(pictureNumber) ?? -1
+                }
+                if number == wanted { break }
+            }
+            return number
+        }
+    }
+    let shown = watch(player)
+    for (name, offset) in [("start", 0.0), ("end", 0.98)] {
+        var wrong: [String] = []
+        for frame in 0..<60 {
+            model.seek(toSeconds: (Double(frame)+offset)/30)
+            let number = try await shown(expected(frame))
+            if number != expected(frame) { wrong.append("\(number) instead of \(expected(frame))") }
+        }
+        print("PAUSED  the \(name) of a picture: \(60-wrong.count) of 60 right")
+        check(wrong.isEmpty, "Paused at the \(name) of a picture: \(wrong)")
+    }
+    for (key, from, step) in [("Down", 0.0, 1), ("Up", 40.0/30, -1)] {
+        model.seek(toSeconds: from)
+        model.jumpToCut(step)
+        let number = try await shown(expected(cut))
+        check(number == expected(cut), "\(key) shows picture \(number), and the clip after the cut starts with \(expected(cut))")
+    }
+
+    model.seek(toSeconds: Double(cut)/30)
+    _ = try await shown(expected(cut))
+    let clip = timeline.trackLayout!.clips[1]
+    model.selectTrackClip(clip)
+    guard let draft = ClipMotionPreview(model: model, clip: clip) else { throw AppError("The picture check has no clip preview") }
+    for (name, change) in [("moved", { draft.update(ClipMotion(offsetY: 1)) }), ("put back", { draft.cancel() })] {
+        change()
+        check(draft.drafts(clip.id) == (name == "moved"), "The clip was not \(name)")
+        try await Task.sleep(nanoseconds: 300_000_000)
+        let number = try await shown(expected(cut))
+        check(number == expected(cut), "The \(name) clip shows picture \(number) instead of \(expected(cut))")
+    }
+
+    let window = NSWindow(contentRect: NSRect(x: -6000, y: -6000, width: 740, height: 560), styleMask: .borderless, backing: .buffered, defer: false)
+    window.isReleasedWhenClosed = false
+    defer { window.orderOut(nil); window.contentView = nil }
+    let sheet = NSHostingView(rootView: SourcePreviewSheet(preview: SourcePreview(url: ntsc, at: 44*1001.0/30_000, text: "line")))
+    window.contentView = sheet
+    window.orderFront(nil)
+    func playing(_ layer: CALayer?) -> AVPlayer? { (layer as? AVPlayerLayer)?.player ?? layer?.sublayers?.lazy.compactMap(playing).first }
+    var original: AVPlayer?
+    for _ in 0..<100 where original == nil {
+        try await Task.sleep(nanoseconds: 20_000_000)
+        original = playing(sheet.layer)
+    }
+    guard let original else { throw AppError("The original preview has no player") }
+    let number = try await watch(original)(44)
+    check(number == 44, "The original preview shows picture \(number) instead of 44")
+
+    for frame in [11, 22, 44] {
+        let still = pictureNumber(try await renderTimelineStill(timeline, at: Double(frame)/30, crop: nil, width: 160))
+        check(still == expected(frame), "The timeline still at \(frame) shows \(still) instead of \(expected(frame))")
+        let thumbnail = await SourceThumbnails.image(path: ntsc.path, midS: Double(frame)*1001/30_000)?.cgImage(forProposedRect: nil, context: nil, hints: nil)
+        check(thumbnail.map(pictureNumber) == frame, "The thumbnail at \(frame) shows \(thumbnail.map(pictureNumber) ?? -1)")
+    }
+}
+
 @MainActor
 private func measureScrub(_ take: URL) async throws {
     guard let video = try await AVURLAsset(url: take).loadTracks(withMediaType: .video).first else { throw AppError("The take has no picture") }
@@ -170,7 +275,7 @@ private func measureScrub(_ take: URL) async throws {
         let start = now()
         while true {
             look()
-            if abs(player.currentTime().seconds-s) <= 1.0/600, frame(shown) == frame(CMTime(seconds: s, preferredTimescale: 600).seconds) { return now()-start }
+            if abs(player.currentTime().seconds-s) <= 1.0/600, frame(shown) == frame(pictureTime(s).seconds) { return now()-start }
             guard now()-start < 5 else { throw AppError("The exact frame at \(s) never came: \(shown) is shown") }
             try await Task.sleep(nanoseconds: 1_000_000)
         }
@@ -300,6 +405,7 @@ func runPlayheadSelfCheck(evidence: String) async -> Bool {
 
         try await checkScrubRules(timeline, check: check)
         try await checkScrubPlayer(timeline, check: check)
+        try await checkPausedPictures(root, check: check)
         if let take = ProcessInfo.processInfo.environment["GRAYCUT_SCRUB_TAKE"] { try await measureScrub(URL(fileURLWithPath: take)) }
 
         model.playStretch(from: 20, to: 20.5)
@@ -320,7 +426,7 @@ func runPlayheadSelfCheck(evidence: String) async -> Bool {
         agree("timeline start")
     } catch { failures.append("\(error)") }
     failures.forEach { print("FAIL  playhead: \($0)") }
-    if failures.isEmpty { print("PASS  the playhead line moves smoothly, its slow followers do not, and a drag ends on the exact frame") }
+    if failures.isEmpty { print("PASS  the playhead line moves smoothly, its slow followers do not, a drag ends on the exact frame, and a paused player shows the picture under the playhead") }
     return failures.isEmpty
 }
 #endif

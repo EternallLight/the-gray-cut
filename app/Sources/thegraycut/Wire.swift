@@ -414,6 +414,10 @@ extension AVAssetTrack {
     var shownRanges: [CMTimeRange] { (self as SyncSegmentAccess).segments.filter { !$0.isEmpty }.map(\.timeMapping.target) }
 }
 
+func pictureTime(_ seconds: Double) -> CMTime {
+    CMTime(seconds: seconds, preferredTimescale: 600)
+}
+
 func sourceTime(_ time: CMTime, in asset: AVAsset) -> CMTime {
     let starts = [AVMediaType.video, .audio]
         .flatMap { (asset as SyncTrackAccess).tracks(withMediaType: $0) }
