@@ -62,7 +62,7 @@ final class InsetVideoInstruction: NSObject, AVVideoCompositionInstructionProtoc
     let configuration: InsetVideoConfiguration
     let timeRange: CMTimeRange
     let enablePostProcessing = false
-    let containsTweening = false
+    let containsTweening = true
     let passthroughTrackID = kCMPersistentTrackID_Invalid
     let requiredSourceTrackIDs: [NSValue]?
 

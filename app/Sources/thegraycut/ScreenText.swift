@@ -147,7 +147,7 @@ final class ScreenTextScanner: @unchecked Sendable {
 
     // Single reads restart at a keyframe, which is ten times slower.
     private func images(at seconds: ArraySlice<Double>) throws -> [CGImage?] {
-        let times = seconds.map { origin + CMTime(seconds: $0, preferredTimescale: 60_000) }
+        let times = seconds.map { origin + pictureTime($0) }
         let shown = times.filter { time in pictures.contains { $0.containsTime(time) } }
         let images = OSAllocatedUnfairLock(uncheckedState: [CMTime: CGImage]())
         let done = DispatchSemaphore(value: 0)

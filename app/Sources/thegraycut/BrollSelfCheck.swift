@@ -191,14 +191,14 @@ func runBrollSelfCheck() -> Bool {
             return pixel.prefix(3).map { Double($0) / 255 }
         }
         for (time, expected, referenceURL, referenceTime) in samples {
-            let image = try generator.copyCGImage(at: CMTime(seconds: time, preferredTimescale: 600), actualTime: nil)
+            let image = try generator.copyCGImage(at: pictureTime(time), actualTime: nil)
             let actual = try rgb(image)
             guard zip(actual, expected).allSatisfy({ abs($0 - $1) < 0.18 }) else { throw AppError("frame \(time): expected \(expected), got \(actual)") }
             if let referenceURL {
                 let referenceGenerator = AVAssetImageGenerator(asset: AVURLAsset(url: referenceURL))
                 referenceGenerator.requestedTimeToleranceBefore = .zero
                 referenceGenerator.requestedTimeToleranceAfter = .zero
-                let reference = try rgb(referenceGenerator.copyCGImage(at: CMTime(seconds: referenceTime, preferredTimescale: 600), actualTime: nil))
+                let reference = try rgb(referenceGenerator.copyCGImage(at: pictureTime(referenceTime), actualTime: nil))
                 guard zip(actual, reference).allSatisfy({ abs($0 - $1) < 0.06 }) else { throw AppError("frame \(time) differs from decoded source at \(referenceTime): \(actual), \(reference)") }
             }
             print("broll frame \(time)s RGB \(actual)")

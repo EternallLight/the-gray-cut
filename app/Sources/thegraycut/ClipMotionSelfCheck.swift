@@ -362,7 +362,7 @@ func runClipMotionSelfCheck(evidence: String, inspector: Bool = true) async -> B
             let output = AVPlayerItemVideoOutput(pixelBufferAttributes: [kCVPixelBufferPixelFormatTypeKey as String: kCVPixelFormatType_32BGRA])
             item.add(output)
             defer { item.remove(output) }
-            let time = CMTime(seconds: model.playheadS, preferredTimescale: 600)
+            let time = pictureTime(model.playheadS)
             await player.seek(to: time, toleranceBefore: .zero, toleranceAfter: .zero)
             try await wait("paused rendered frame \(label)") { output.hasNewPixelBuffer(forItemTime: time) }
             guard let buffer = output.copyPixelBuffer(forItemTime: time, itemTimeForDisplay: nil) else { throw AppError("No paused preview pixels") }

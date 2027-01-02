@@ -2270,7 +2270,7 @@ final class AppModel: ObservableObject {
         soughtS = s
         seekTicket += 1
         let ticket = seekTicket
-        player.seek(to: CMTime(seconds: s, preferredTimescale: 600),
+        player.seek(to: pictureTime(s),
                     toleranceBefore: tolerance, toleranceAfter: tolerance) { [weak self] _ in
             Task { @MainActor in
                 guard let self, self.player === player, self.seekTicket == ticket else { return }

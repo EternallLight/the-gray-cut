@@ -20,7 +20,7 @@ func renderTimelineStill(_ timeline: Timeline, at seconds: Double, crop: [Double
         generator.videoComposition = video
         generator.requestedTimeToleranceBefore = .zero
         generator.requestedTimeToleranceAfter = .zero
-        let time = CMTime(seconds: min(seconds, lastFrame), preferredTimescale: 600)
+        let time = pictureTime(min(seconds, lastFrame))
         var image = try generator.copyCGImage(at: time, actualTime: nil)
         if let crop {
             let w = Double(image.width), h = Double(image.height)
