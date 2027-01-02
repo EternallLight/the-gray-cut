@@ -2,10 +2,11 @@ from dataclasses import replace
 from bisect import bisect_left
 from itertools import groupby
 
+from .models import middle
 from .sequences import EDITED_SCRIPT, EDITED_TRANSCRIPT, MAIN, sequence_path
 from .store import atomic_write
 from .timeutil import snap
-from .words import output_words, source_words
+from .words import joint_voice, output_words, source_words
 
 
 class CorrectionSourceChanged(ValueError):
@@ -162,7 +163,7 @@ def corrected_stream(ctx, corrections):
         chosen = {(w.idx, w.start, w.end) for w in originals}
         replacement = replace(originals[0], text=correction['text'], end=originals[-1].end,
                               char_lo=-1, char_hi=-1, precise=False, original_words=tuple(originals),
-                              anchor_midpoints=(),
+                              anchor_midpoints=(), voiced=joint_voice(originals[0], originals[-1]),
                               hyphen_next=originals[-1].hyphen_next)
         streams[aid] = [w for w in streams[aid] if (w.idx, w.start, w.end) not in chosen] + [replacement]
         streams[aid].sort(key=lambda w: (w.start, w.idx))
@@ -215,7 +216,7 @@ def cues(segments, streams, timebase=30, *, records=None):
         lo, hi = snap(segment.source_in_s, segment.source_out_s, timebase)
         if hasattr(segment, 'timeline_duration_frames'):
             lo, hi = segment.source_in_s*timebase, segment.source_out_s*timebase
-        selected = [w for w in selected if lo / timebase <= (w.start + w.end) / 2 < hi / timebase]
+        selected = [w for w in selected if lo / timebase <= middle(w) < hi / timebase]
         if not selected:
             continue
         result.append({'id': f'{seg_id}:{sentence}:{lo_idx}:{hi_idx}',

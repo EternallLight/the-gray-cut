@@ -33,7 +33,7 @@ from copy import copy, deepcopy
 from dataclasses import asdict, dataclass, field, replace
 from pathlib import Path
 
-from .models import Attempt, EditSegment, Sentence, SpokenToken
+from .models import Attempt, EditSegment, Sentence, SpokenToken, middle
 from .sequences import AI_RUNS, EDITS, EDITS_LOCK, EDITS_REQUIRED, HISTORY, MAIN, sequence_path
 from .template import TUTORIAL
 from .store import atomic_write
@@ -271,7 +271,7 @@ def _op_alternate(op: dict, segs: list[EditSegment], ctx: EditContext) -> dict:
         return _st(op, "rejected", "alternate take/range unavailable")
     neighbors = [s for s in segs if s.span_id != span_id and s.asset_id == asset_id]
     neighbor_ranges = [snap(s.source_in_s, s.source_out_s, ctx.timebase) for s in neighbors]
-    midpoints = [(word.start + word.end) / 2 for word in spoken]
+    midpoints = [middle(word) for word in spoken]
     claimed = {i for i, mid in enumerate(midpoints) if any(
         start / ctx.timebase <= mid < end / ctx.timebase
         for start, end in neighbor_ranges)}
@@ -298,6 +298,7 @@ def _op_alternate(op: dict, segs: list[EditSegment], ctx: EditContext) -> dict:
                             script_tokens=tokens, claimed_idxs=claimed, ctx=ctx.trim_context)
     parts = trim.clean_segment(new_seg, span, spoken, lo, hi, matched, claimed,
                                ctx.regions_by_asset.get(asset_id), tokens)
+    trim.keep_edge_words([*neighbors, *parts], [(new_seg, lo, hi, spoken)], ctx.assets)
     if neighbors:
         def played_words():
             ranges = [snap(s.source_in_s, s.source_out_s, ctx.timebase) for s in parts]
@@ -544,8 +545,9 @@ def extra_line_op(note, ctx):
     asset, spoken, timebase = ctx.assets[note['asset_id']], ctx.spoken_by_asset[note['asset_id']], ctx.timebase
     line = build_segment(asset.id, Sentence(0, 0, 0, 0), spoken, note['lo'], note['hi'], 1.0, ctx.assets,
                          regions=ctx.regions_by_asset.get(asset.id))
+    trim.keep_edge_words([line], [(line, note['lo'], note['hi'], spoken)], ctx.assets)
     # Transcript times drift, and Review counts a word by its middle.
-    first, last = ((spoken[i].start + spoken[i].end) / 2 for i in (note['lo'], note['hi'] - 1))
+    first, last = (middle(spoken[i]) for i in (note['lo'], note['hi'] - 1))
     lo, hi = max(0, min(line.source_in_s, first - 1 / timebase)), min(asset.duration_s, max(line.source_out_s, last + 1 / timebase))
     return {'kind': 'put_back', 'asset_id': asset.id, 'source_sha256': asset.sha256,
             'source_in_s': round(lo * timebase) / timebase, 'source_out_s': round(hi * timebase) / timebase}
@@ -733,7 +735,7 @@ def _clock(seconds):
 
 def _relink(seg, ctx):
     words = [w for w in ctx.corrected.get(seg.asset_id, [])
-             if seg.source_in_s <= (w.start + w.end) / 2 < seg.source_out_s and w.span_id in ctx.span_by_id]
+             if seg.source_in_s <= middle(w) < seg.source_out_s and w.span_id in ctx.span_by_id]
     counts = {}
     for word in words:
         counts[word.span_id] = counts.get(word.span_id, 0) + 1

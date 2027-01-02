@@ -98,6 +98,16 @@ class SpokenToken:
     confidence: float
     label: Label = Label.UNCERTAIN
     via_numeral: bool = False  # matched a script token through numeral bridging
+    voiced: tuple[float, float] | None = None
+
+
+def voice(word) -> tuple[float, float]:
+    return getattr(word, "voiced", None) or (word.start, word.end)
+
+
+def middle(word) -> float:
+    start, end = voice(word)
+    return (start + end) / 2
 
 
 @dataclass

@@ -7,7 +7,7 @@ import re
 from dataclasses import asdict
 from pathlib import Path
 
-from .asr import transcribe, vocab_key
+from .asr import transcribe, vocab_key, voiced_part
 from .ingest import ingest, media_facts
 from .models import Asset, EditSegment, Label, SpokenToken
 from .pipeline import AlignState
@@ -22,7 +22,8 @@ def _digest(data):
 
 def save_generation(project, assets, spoken, regions, engine, model, vocabulary):
     data = {"schema_version": 1, "assets": [asdict(a) for a in assets],
-            "words": {aid: [asdict(w) for w in words] for aid, words in spoken.items()},
+            "words": {aid: [{k: v for k, v in asdict(w).items() if k != "voiced"} for w in words]
+                      for aid, words in spoken.items()},
             "regions": regions, "engine": engine, "model": model,
             "vocabulary": list(vocabulary), "vocabulary_key": vocab_key(vocabulary)}
     generation = _digest(data)
@@ -66,6 +67,10 @@ def load_generation(project, generation, *, verify_media=False):
                     raise ValueError("Invalid source speech interval")
             if verify_media and media_facts(Path(asset.path))['sha256'] != asset.sha256:
                 raise ValueError(f"Source media changed: {asset.filename}")
+            before = ""
+            for word in spoken[asset.id]:
+                word.voiced = voiced_part(word.start, word.end, data["regions"][asset.id], before)
+                before = word.text
         return data, assets, spoken
     except (OSError, ValueError, TypeError, KeyError) as exc:
         raise ValueError(f"Cannot load source generation {generation}: {exc}") from exc

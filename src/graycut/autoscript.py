@@ -12,7 +12,7 @@ from itertools import groupby
 
 from rapidfuzz import fuzz
 
-from .models import Asset, Attempt, EditSegment, ScriptToken, Sentence, SpokenToken, normalize
+from .models import Asset, Attempt, EditSegment, ScriptToken, Sentence, SpokenToken, middle, normalize, voice
 from .reconciler import FILLERS, START_MIN
 from .script_norm import _COMMENT, _SKIP_SECTION, MD_LEADERS
 
@@ -99,7 +99,7 @@ def drop_opener(sentence: list[SpokenToken], pause_after: float) -> list[SpokenT
     if n == len(sentence):
         return [] if pause_after >= RESTART_PAUSE_S else sentence
     cut = max((m for m in range(1, n + 1)
-               if sentence[m].start - sentence[m - 1].end >= RESTART_PAUSE_S), default=0)
+               if sentence[m].start - voice(sentence[m - 1])[1] >= RESTART_PAUSE_S), default=0)
     return drop_fillers(sentence[cut:]) if cut else sentence
 
 
@@ -189,7 +189,7 @@ def clean_sentences(sentences: list[list[SpokenToken]], aliases: Aliases | None 
                     repeats: list[list[SpokenToken]] | None = None) -> list[list[SpokenToken]]:
     """Sentences with abandoned re-reads and edge fillers removed; empties disappear."""
     kept = drop_false_starts(sentences, aliases, repeats)
-    pauses = [b[0].start - a[-1].end for a, b in zip(kept, kept[1:])] + [float("inf")]
+    pauses = [b[0].start - voice(a[-1])[1] for a, b in zip(kept, kept[1:])] + [float("inf")]
     cleaned = (drop_opener(drop_fillers(s), pause) for s, pause in zip(kept, pauses))
     return [s for s in cleaned if s]
 
@@ -453,7 +453,7 @@ def _reads_as(markdown: str, sentences: list[list[SpokenToken]]) -> bool:
 
 
 def _middles(sentence: list[SpokenToken]) -> list[float]:
-    return [round((t.start + t.end) / 2, 3) for t in sentence if not _is_filler(t)]
+    return [round(middle(t), 3) for t in sentence if not _is_filler(t)]
 
 
 def left_out_notes(markdown: str, spoken_by_asset: dict[str, list[SpokenToken]],
@@ -500,7 +500,7 @@ def extra_line_notes(spoken_by_asset: dict[str, list[SpokenToken]], assets: list
     read = {(a.asset_id, i) for a in attempts for i in range(a.spoken_lo, a.spoken_hi)}
     clips = {a.id: [(s.source_in_s, s.source_out_s) for s in cut if s.asset_id == a.id] for a in assets}
     shas = {a.id: a.sha256 for a in assets}
-    plays = lambda t: any(lo <= (t.start + t.end) / 2 < hi for lo, hi in clips[t.asset_id])
+    plays = lambda t: any(lo <= middle(t) < hi for lo, hi in clips[t.asset_id])
     notes: list[dict] = []
     for sentence in (s for a in assets for s in clean_sentences(split_sentences(spoken_by_asset.get(a.id, [])))):
         for played, group in groupby(sentence, key=plays):

@@ -12,7 +12,7 @@ from itertools import accumulate
 
 from . import audit
 from .autoscript import OPENERS
-from .models import Asset, Attempt, EditSegment, Label, Sentence, ScriptToken, SpokenToken, normalize
+from .models import Asset, Attempt, EditSegment, Label, Sentence, ScriptToken, SpokenToken, normalize, voice
 from .reconciler import MATCH_MIN, START_MIN, _tok_match
 
 # settings.py rebinds the constants below per project — import the MODULE, not
@@ -328,10 +328,11 @@ def _retake_cut_intervals(spoken: list[SpokenToken], lo: int, hi: int,
             RESTART_FALSE_START_GAP_S
             if i == lo + 1 and spoken[i].label == Label.FALSE_START
             else RETAKE_GAP_S)
-        if spoken[i + 1].start - spoken[i].end > threshold:
+        left = voice(spoken[i])[1]
+        if spoken[i + 1].start - left > threshold:
             right = spoken[i + 1].start - keep             # keep a breath before the read resumes
-            if right > spoken[i].end:
-                cuts.append((spoken[i].end, right))
+            if right > left:
+                cuts.append((left, right))
     for u in range(lo + 1, hi - 1):                        # interior only: boundary redos are the head/tail trims
         if u in mset or u in claimed or (u - 1) not in mset:
             continue
@@ -943,6 +944,30 @@ def land_in_silence(segs: list[EditSegment], spoken_by_asset: dict[str, list[Spo
             butt(a, b, openers_ok=True)
 
 
+def keep_edge_words(segs: list[EditSegment], built: list[tuple], assets: dict[str, Asset]) -> None:
+    for base, lo, hi, spoken in built:
+        same_take = [s for s in segs if s.asset_id == base.asset_id]
+        parts = [s for s in same_take if s.span_id == base.span_id]
+
+        def lost(word: SpokenToken) -> bool:
+            heard = sum(_overlap(*word.voiced, s.source_in_s, s.source_out_s) for s in same_take)
+            return word.voiced[1] - word.voiced[0] - heard > 1e-3
+
+        first, clip = spoken[lo], parts[0]
+        dropped_first_try = any(r.startswith("trimmed-restart:") for r in clip.reasons)
+        if first.voiced and first.voiced[0] < clip.source_in_s and not dropped_first_try and lost(first):
+            ends = [s.source_out_s for s in same_take if s.source_out_s <= clip.source_in_s]
+            before = [voice(spoken[lo - 1])[1]] if lo else []
+            clip.source_in_s = max([0.0, first.voiced[0] - PRE_ROLL_MS / 1000, *ends,
+                                    *(t for t in before if t <= first.voiced[0])])
+        last, clip = spoken[hi - 1], parts[-1]
+        if last.voiced and clip.source_out_s < last.voiced[1] and lost(last):
+            starts = [s.source_in_s for s in same_take if s.source_in_s >= clip.source_out_s]
+            after = [spoken[hi].start] if hi < len(spoken) else []
+            clip.source_out_s = min([assets[base.asset_id].duration_s, last.voiced[1] + clip.handle_after_ms / 1000,
+                                     *starts, *(t for t in after if t >= last.voiced[1])])
+
+
 def make_segments(chosen: list[Attempt], spoken_by_asset: dict[str, list[SpokenToken]],
                   spans: list[Sentence], assets: dict[str, Asset],
                   regions_by_asset: dict[str, list] | None = None,
@@ -986,6 +1011,7 @@ def make_segments(chosen: list[Attempt], spoken_by_asset: dict[str, list[SpokenT
         join_flowing(out, spoken_by_asset, ctx)
     if smooth and ctx is not None:
         land_in_silence(out, spoken_by_asset, ctx)
+    keep_edge_words(out, built, assets)
     # Same-sentence-twice audit (FIX 6): sweep the played timeline for a duplicated
     # matched-token run the script does not itself repeat — surfaced, never silent (D5).
     for seg_id, detail in _repeat_flags(out, spoken_by_asset, tokens).items():

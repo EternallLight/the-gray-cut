@@ -4,7 +4,7 @@ import math
 from bisect import bisect_left
 from dataclasses import dataclass
 
-from .models import Attempt, EditSegment, ScriptToken, Sentence, SpokenToken, normalize
+from .models import Attempt, EditSegment, ScriptToken, Sentence, SpokenToken, middle, normalize, voice
 from .numerals import take_number
 from .timeutil import snap
 
@@ -31,6 +31,11 @@ class CorrectedWord:
     original_words: tuple[CorrectedWord, ...] = ()
     display_idx: int | None = None
     hyphen_next: bool = False
+    voiced: tuple[float, float] | None = None
+
+
+def joint_voice(first, last) -> tuple[float, float] | None:
+    return first.voiced and (first.voiced[0], voice(last)[1])
 
 
 def source_words(spoken_by_asset, corrections=()):
@@ -59,10 +64,12 @@ def source_words(spoken_by_asset, corrections=()):
                                        change["text"] if change else word.text, -1, -1,
                                        sentence_key=keys[index], source_lo=index, source_hi=end,
                                        precise=change is None,
+                                       voiced=joint_voice(word, spoken[end - 1]),
                                        original_words=tuple(
                                            CorrectedWord(w.idx, aid, None, w.start, w.end, w.text,
                                                          -1, -1, sentence_key=keys[w.idx],
-                                                         source_lo=w.idx, source_hi=w.idx + 1)
+                                                         source_lo=w.idx, source_hi=w.idx + 1,
+                                                         voiced=w.voiced)
                                            for w in spoken[index:end]) if change else ()))
             index = end
         by_asset[aid] = words
@@ -76,12 +83,13 @@ def _text_of(tok: ScriptToken, span: Sentence) -> str:
 
 
 def _word(tok: ScriptToken, span: Sentence, asset_id: str,
-          start: float, end: float, anchor_midpoints: tuple[float, ...] = ()) -> CorrectedWord:
+          start: float, end: float, anchor_midpoints: tuple[float, ...] = (),
+          voiced: tuple[float, float] | None = None) -> CorrectedWord:
     joint = span.text[tok.char_hi:tok.char_hi + 2]
     return CorrectedWord(idx=tok.idx, asset_id=asset_id, span_id=span.span_id,
                          start=start, end=end, text=_text_of(tok, span),
                          char_lo=tok.char_lo, char_hi=tok.char_hi,
-                         anchor_midpoints=anchor_midpoints,
+                         anchor_midpoints=anchor_midpoints, voiced=voiced,
                          hyphen_next=joint[:1] == "-" and joint[1:].isascii() and joint[1:].isalnum())
 
 
@@ -93,17 +101,19 @@ def _interpolate(words: dict[int, CorrectedWord], tokens: list[ScriptToken],
         missing = [i for i in range(prev_idx + 1, next_idx) if span.lo <= i < span.hi]
         if not missing or words[next_idx].start <= words[prev_idx].end:
             continue
-        anchor_midpoints = tuple((words[i].start + words[i].end) / 2
-                                 for i in (prev_idx, next_idx))
+        anchor_midpoints = tuple(middle(words[i]) for i in (prev_idx, next_idx))
         out += _spread([tokens[i] for i in missing], words[prev_idx].end, words[next_idx].start,
-                       span, asset_id, anchor_midpoints)
+                       span, asset_id, anchor_midpoints, joint_voice(words[prev_idx], words[next_idx]))
     return out
 
 
 def _spread(toks: list[ScriptToken], start: float, end: float, span: Sentence, asset_id: str,
-            anchor_midpoints: tuple[float, ...] = ()) -> list[CorrectedWord]:
-    step = (end - start) / len(toks)
-    return [_word(tok, span, asset_id, start + i * step, start + (i + 1) * step, anchor_midpoints)
+            anchor_midpoints: tuple[float, ...] = (),
+            voiced: tuple[float, float] | None = None) -> list[CorrectedWord]:
+    def part(i: int, lo: float, hi: float) -> tuple[float, float]:
+        step = (hi - lo) / len(toks)
+        return lo + i * step, lo + (i + 1) * step
+    return [_word(tok, span, asset_id, *part(i, start, end), anchor_midpoints, voiced and part(i, *voiced))
             for i, tok in enumerate(toks)]
 
 
@@ -125,7 +135,8 @@ def _fill_edge(side: int, mine: dict[int, CorrectedWord], at: dict[int, tuple[in
         if normalize("".join(tokens[i].display for i in idxs)) in forms:
             inside = idxs
             break
-    mine.update(zip(inside, _spread([tokens[i] for i in inside], word.start, word.end, span, asset_id)))
+    mine.update(zip(inside, _spread([tokens[i] for i in inside], word.start, word.end, span, asset_id,
+                                    voiced=word.voiced)))
     rest = sorted(missing[len(inside) - 1:])
     run, j = [], sp + n if side > 0 else sp - 1
     while (rest and len(run) < len(rest) and 0 <= j < len(spoken) and j not in claimed
@@ -138,8 +149,9 @@ def _fill_edge(side: int, mine: dict[int, CorrectedWord], at: dict[int, tuple[in
     if end <= start:
         return []
     claimed.update(run)
-    return _spread([tokens[i] for i in rest], start, end, span, asset_id,
-                   ((word.start + word.end) / 2,))
+    voiced = spoken[run[-1]].voiced if side < 0 else None
+    return _spread([tokens[i] for i in rest], start, end, span, asset_id, (middle(word),),
+                   (voiced[0], end) if voiced and voiced[0] < end else None)
 
 
 def corrected_by_asset(attempts: list[Attempt], tokens: list[ScriptToken],
@@ -164,7 +176,8 @@ def corrected_by_asset(attempts: list[Attempt], tokens: list[ScriptToken],
             if any(k in claimed for k in range(sp_idx, sp_idx + n)):
                 continue
             w = _word(tokens[scr_idx], span, a.asset_id,
-                      spoken[sp_idx].start, spoken[sp_idx + n - 1].end)
+                      spoken[sp_idx].start, spoken[sp_idx + n - 1].end,
+                      voiced=joint_voice(spoken[sp_idx], spoken[sp_idx + n - 1]))
             claimed.update(range(sp_idx, sp_idx + n))
             mine[scr_idx] = w
             at[scr_idx] = (sp_idx, n)
@@ -215,7 +228,7 @@ class _WordIndex:
             if not (math.isfinite(word.start) and math.isfinite(word.end)):
                 self.invalid.add(position)
             else:
-                self.entries.append(((word.start + word.end) / 2, position))
+                self.entries.append((middle(word), position))
             for original in getattr(word, "original_words", ()):
                 add(original, position)
 
@@ -239,13 +252,12 @@ def _words_for_clip(seg: EditSegment, stream, in_f: int, out_f: int, cum_f: int,
     out: list[dict] = []
     for w in stream:
         if getattr(w, "original_words", ()) and not all(
-                clip_in_s <= (original.start + original.end) / 2 < clip_out_s for original in w.original_words):
+                clip_in_s <= middle(original) < clip_out_s for original in w.original_words):
             out.extend(_words_for_clip(seg, w.original_words, in_f, out_f, cum_f, timebase, origins))
             continue
         if not (math.isfinite(w.start) and math.isfinite(w.end)):
             raise WordStreamError(f"non-finite timing on {_where(seg, w)}: {w.start} -> {w.end}")
-        mid = (w.start + w.end) / 2
-        if not (clip_in_s <= mid < clip_out_s):
+        if not (clip_in_s <= middle(w) < clip_out_s):
             continue
         if any(not clip_in_s <= anchor < clip_out_s
                for anchor in getattr(w, "anchor_midpoints", ())):
@@ -256,7 +268,7 @@ def _words_for_clip(seg: EditSegment, stream, in_f: int, out_f: int, cum_f: int,
         if not text:
             continue
         start_ms = _ms(cum_f/timebase + (min(max(w.start, clip_in_s), clip_out_s)-clip_in_s)/speed)
-        end_ms = _ms(cum_f/timebase + (min(max(w.end, clip_in_s), clip_out_s)-clip_in_s)/speed)
+        end_ms = _ms(cum_f/timebase + (min(max(voice(w)[1], clip_in_s), clip_out_s)-clip_in_s)/speed)
         end_ms = max(end_ms, start_ms + 1)
         if end_ms > hi_ms:
             start_ms, end_ms = min(start_ms, hi_ms - 1), hi_ms
