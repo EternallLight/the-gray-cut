@@ -427,7 +427,7 @@ def _accepting(op, accepting_op_id):
 
 
 def _apply_footprint(op, handler, segs, layout, overlays, ctx, media):
-    from .tracks import clamp_fades, default_layout, follow_fades, footprint, project_layout, replace_footprint
+    from .tracks import clamp_fades, default_layout, follow_fades, footprint, own_fades, project_layout, replace_footprint
 
     if op['kind'] == 'mark':
         return handler(op, segs, ctx), segs, overlays, layout
@@ -496,14 +496,14 @@ def _apply_footprint(op, handler, segs, layout, overlays, ctx, media):
         if any(c.get('effects') for c in videos):
             return _st(op, 'rejected', 'This sentence has clip effects. Remove them before swapping the read.'), segs, overlays, layout
         motion = lambda c: c.get('motion') or dict(offset_x=0, offset_y=0, scale=1)
+        audios = sorted((c for c in old if c['kind'] == 'audio'), key=lambda c: c['start_frame'])
         if (any(c['opacity'] != videos[0]['opacity'] or motion(c) != motion(videos[0]) for c in videos)
-                or any(c.get('video_fade_in_frames', 0) for c in videos[1:])
-                or any(c.get('video_fade_out_frames', 0) for c in videos[:-1])):
+                or any(c.get(own_fades(c)[0]) for c in [*videos[1:], *audios[1:]])
+                or any(c.get(own_fades(c)[1]) for c in [*videos[:-1], *audios[:-1]])):
             return _st(op, 'rejected', 'The pieces of this sentence have different framing, opacity or fades inside it. Make them the same, then swap the read.'), segs, overlays, layout
-        audios = [c for c in old if c['kind'] == 'audio']
         if (any(c['visible'] != videos[0]['visible'] for c in videos)
                 or len({c.get('link_id') is None for c in old}) > 1
-                or any((c['visible'], c['suppressed']) != (audios[0]['visible'], audios[0]['suppressed']) for c in audios)):
+                or len({(c['visible'], c['suppressed'], c.get('gain_db', 0)) for c in audios}) > 1):
             return _st(op, 'rejected', 'The pieces of this sentence have different visibility, sound or link settings. Make them the same, then swap the read.'), segs, overlays, layout
         new_videos = [c for c in parts if c['kind'] == 'video']
         audio = audios[0] if audios else None
@@ -518,9 +518,14 @@ def _apply_footprint(op, handler, segs, layout, overlays, ctx, media):
             elif audio is not None:
                 part['visible'] = audio['visible']
                 part['suppressed'] = audio['suppressed']
-        new_videos[0]['video_fade_in_frames'] = videos[0].get('video_fade_in_frames', 0)
-        new_videos[-1]['video_fade_out_frames'] = videos[-1].get('video_fade_out_frames', 0)
-        for part in new_videos:
+                if 'gain_db' in audio:
+                    part['gain_db'] = audio['gain_db']
+        for new, before in ((new_videos, videos), ([c for c in parts if c['kind'] == 'audio'], audios)):
+            if new and before:
+                fade_in, fade_out = own_fades(new[0])
+                new[0][fade_in] = before[0].get(fade_in, 0)
+                new[-1][fade_out] = before[-1].get(fade_out, 0)
+        for part in parts:
             clamp_fades(part)
     else:
         for k, part in enumerate(parts):
@@ -552,7 +557,7 @@ def extra_line_op(note, ctx):
 
 
 def _put_back(op, segs, layout, overlays, ctx, media):
-    from .tracks import copy_layout, default_layout, fade_fields, follow_fades, footprint, project_layout, replace_footprint
+    from .tracks import copy_layout, default_layout, follow_fades, footprint, own_fades, project_layout, replace_footprint
 
     asset, lo, hi = ctx.assets.get(op['asset_id']), op['source_in_s'], op['source_out_s']
     if asset is None or asset.sha256 != op['source_sha256']:
@@ -579,9 +584,9 @@ def _put_back(op, segs, layout, overlays, ctx, media):
     segs = [*segs[:index + out], line, *segs[index + out:]]
     parts = [c for c in default_layout(segs, overlays, ctx.assets, ctx.timebase)['clips'] if c['origin_id'] == line.seg_id]
     for part, twin in zip(parts, (near, clips.get('audio:' + near['id']))):
-        part.update({key: twin[key] for key in ('visible', 'opacity', 'motion', 'suppressed') if key in twin})
-    fade = fade_fields(near)[out]
-    parts[0][fade] = min(near.pop(fade, 0), parts[0]['duration_frames'])
+        part.update({key: twin[key] for key in ('visible', 'opacity', 'motion', 'suppressed', 'gain_db') if key in twin})
+        fade = own_fades(twin)[out]
+        part[fade] = min(twin.pop(fade, 0), part['duration_frames'])
     result = replace_footprint(layout, [], parts, point, point, point, str(op['id']), ctx.assets, ctx.timebase, media,
                                frame_size=ctx.frame_size)
     segs, overlays = project_layout(result, segs, overlays)

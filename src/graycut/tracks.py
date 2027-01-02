@@ -156,9 +156,11 @@ def sync_layout(layout, baseline, assets=None, *, ripple_narration=False):
                     clip[key] = clip[key] + new[key] - old[key] if key == 'start_frame' else new[key]
         if shift := shifts.get(clip['id']):
             clip['start_frame'] += shift
-        if clip['kind'] == 'video' and any(identity.startswith(clip['id'] + suffix)
-                                           for identity in added for suffix in (':', '~')):
-            clip[fade_fields(clip)[1]] = 0
+        if any(identity.startswith(clip['id'] + suffix) for identity in added for suffix in (':', '~')):
+            if clip['kind'] == 'video':
+                clip[fade_fields(clip)[1]] = 0
+            elif clip.get('link_id'):
+                clip.pop(SOUND_FADES[1], None)
         clamp_fades(clip)
         retained.append(clip)
     known = {c['id'] for c in retained}
@@ -189,6 +191,8 @@ def sync_layout(layout, baseline, assets=None, *, ripple_narration=False):
                     candidate['keyframes'] = deepcopy(parent['keyframes'])
                 for key, edge in zip(fade_fields(candidate), ('source_in_s', 'source_out_s')):
                     candidate[key] = parent.get(key, 0) if abs(candidate[edge]-parent[edge]) < 1e-8 else 0
+            candidate.update({key: parent[key] for key in CLIP_SOUND if key in parent})
+            cut_sound_fades(candidate, parent)
             clamp_fades(candidate)
             if parent.get('link_id') is None:
                 candidate['link_id'] = None
@@ -231,10 +235,28 @@ def fade_fields(clip):
     return tuple(f"{clip['kind']}_fade_{edge}_frames" for edge in ('in', 'out'))
 
 
+SOUND_FADES = ('sound_fade_in_frames', 'sound_fade_out_frames')
+CLIP_SOUND = ('gain_db', *SOUND_FADES)
+
+
+def own_fades(clip):
+    return fade_fields(clip) if clip['kind'] == 'video' else SOUND_FADES
+
+
+def cut_sound_fades(piece, clip):
+    for key, edge in zip(SOUND_FADES, ('source_in_s', 'source_out_s')):
+        if abs(piece[edge]-clip[edge]) > 1e-8:
+            piece.pop(key, None)
+
+
+def sound_fades(clip, automatic):
+    first, last = (clip.get(key, 0) for key in SOUND_FADES)
+    length = clip['duration_frames']
+    return (first or min(automatic[0], length//2, length-last), last or min(automatic[1], length//2, length-first))
+
+
 def clamp_fades(clip):
-    if clip['kind'] != 'video':
-        return
-    first, last = fade_fields(clip)
+    first, last = own_fades(clip)
     a, b = clip.get(first, 0), clip.get(last, 0)
     total = a+b
     if total > clip['duration_frames'] > 0:
@@ -330,7 +352,10 @@ def validate_layout(layout, assets, timebase=30, media=(), frame_size=None, limi
                                     clip['duration_frames']*clip['speed'], abs_tol=1e-6)
                 or any(type(clip[k]) is not bool for k in ('visible', 'suppressed'))):
             raise ValueError('Invalid source range, speed, opacity or visibility')
-        fades = [clip.get(key, 0) for key in fade_fields(clip)] if clip['kind'] == 'video' else []
+        gain = clip.get('gain_db', 0)
+        if not finite(gain) or not -60 <= gain <= 12:
+            raise ValueError('Clip volume must be between −60 and +12 dB')
+        fades = [clip.get(key, 0) for key in own_fades(clip)]
         if any(type(value) is not int or not 0 <= value <= clip['duration_frames'] for value in fades) or sum(fades) > clip['duration_frames']:
             raise ValueError('Clip fades need nonnegative whole frames within the clip duration')
         motion = clip.get('motion')
@@ -388,6 +413,7 @@ def cut(clip, lo, hi, identity, timebase):
         for key, edge in zip(fade_fields(piece), ('source_in_s', 'source_out_s')):
             if piece['kind'] == 'video' and piece[edge] != clip[edge]:
                 piece[key] = 0
+        cut_sound_fades(piece, clip)
         clamp_fades(piece)
     return [{**piece, 'manual': True} for piece in pieces]
 
@@ -568,6 +594,7 @@ def overwrite(result, landed, identity, timebase):
             for key, edge in zip(fade_fields(piece), ('source_in_s', 'source_out_s')):
                 if piece['kind'] == 'video' and piece[edge] != clip[edge]:
                     piece[key] = 0
+            cut_sound_fades(piece, clip)
             clamp_fades(piece)
             pieces.append(piece)
         cuts[clip['id']] = pieces
@@ -756,7 +783,7 @@ def slide_limits(layout, group):
 KEYFRAME_SETTINGS = {'scale': 2, 'position': 3, 'opacity': 2}
 BATCH_STEPS = 256
 BATCH_ACTIONS = {'place', 'move_clips', 'delete_clips', 'split_clips', 'trim', 'speed', 'audio_enabled', 'ripple_delete',
-                 'clip_motion', 'clip_opacity', 'clip_props', 'clip_effect', 'clip_effect_set', 'clip_keyframes', 'link', 'unlink',
+                 'clip_motion', 'clip_opacity', 'clip_sound', 'clip_props', 'clip_effect', 'clip_effect_set', 'clip_keyframes', 'link', 'unlink',
                  'add_track', 'remove_track', 'track_settings', 'move_track', 'close_gap'}
 
 
@@ -944,6 +971,8 @@ def apply_layout(layout, op, assets, timebase=30, media=(), *, strict=False, fra
             if component['kind'] == 'video' or fade_in in component:
                 component[fade_out] = 0
                 right[fade_in] = 0
+            component.pop(SOUND_FADES[1], None)
+            right.pop(SOUND_FADES[0], None)
             if component.get('link_id'):
                 right['link_id'] = right_links[component['link_id']]
             clips.append(right)
@@ -1100,6 +1129,11 @@ def apply_layout(layout, op, assets, timebase=30, media=(), *, strict=False, fra
             if not settings:
                 raise ValueError('Choose opacity or clip fade lengths')
             clip.update(settings)
+        elif action == 'clip_sound' and clip['kind'] == 'audio':
+            settings = {key: op[key] for key in CLIP_SOUND if key in op}
+            if not settings:
+                raise ValueError('Choose a clip volume or sound fade lengths')
+            clip.update(settings)
         elif action == 'unlink':
             for component in companions:
                 component['link_id'] = None
@@ -1172,6 +1206,8 @@ def apply_layout(layout, op, assets, timebase=30, media=(), *, strict=False, fra
                 component['source_out_s'] = right['source_in_s']
                 component[fade_fields(component)[1]] = 0
                 right[fade_fields(right)[0]] = 0
+                component.pop(SOUND_FADES[1], None)
+                right.pop(SOUND_FADES[0], None)
                 if component.get('link_id'):
                     right['link_id'] = f"{component['link_id']}~{op['id']}:right"
                 clips.append(right)
@@ -1212,7 +1248,7 @@ def apply_layout(layout, op, assets, timebase=30, media=(), *, strict=False, fra
             clip['suppressed'] = not op['enabled']
         else:
             raise ValueError('Unsupported track edit')
-    if action != 'clip_opacity':
+    if action not in {'clip_opacity', 'clip_sound'}:
         for component in result['clips']:
             clamp_fades(component)
     if action != 'batch':
@@ -1341,4 +1377,13 @@ def merge_video_fades(layout, left, right):
     if a.get('video_fade_out_frames', 0) or b.get('video_fade_in_frames', 0):
         raise ValueError('Cannot merge clips with fades at the join. Remove those inner fades first.')
     a['video_fade_out_frames'] = b.get('video_fade_out_frames', 0)
+    sounds = [c for identity in (left, right) for c in result['clips'] if c['id'] == 'audio:'+identity and c.get('link_id')]
+    if len(sounds) == 2:
+        a, b = sounds
+        if a.get('gain_db', 0) != b.get('gain_db', 0):
+            raise ValueError('Cannot merge clips with different volume. Match their volume first.')
+        if a.get(SOUND_FADES[1]) or b.get(SOUND_FADES[0]):
+            raise ValueError('Cannot merge clips with sound fades at the join. Remove those inner fades first.')
+        if b.get(SOUND_FADES[1]):
+            a[SOUND_FADES[1]] = b[SOUND_FADES[1]]
     return result

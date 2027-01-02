@@ -172,6 +172,7 @@ struct Timeline: Decodable, Equatable {
     let assets: [String: AssetInfo]
     let sequenceFormat: SequenceFormat
     var audioPaths: [String: [String: String]]? = nil
+    var louder: Set<String>? = nil
     // sentences read inside another clip's window (drag-absorbed): span_id -> seg_id
     var absorbedSpans: [String: String]? = nil
 
@@ -194,6 +195,8 @@ struct Timeline: Decodable, Equatable {
             overlays.map { $0.endSeconds }.max() ?? 0,
             insets.map { Double($0.endFrame) / Double(max(timebase, 1)) }.max() ?? 0)
     }
+
+    var louderTracks: Set<String> { louder ?? trackLayout?.louderTracks ?? [] }
 
     enum CodingKeys: String, CodingKey {
         case timebase, segments, assets, sequenceFormat, audioPaths, absorbedSpans, overlays,
@@ -260,9 +263,9 @@ extension EngineClient {
     func prepareAudio(_ timeline: Timeline) async throws -> Timeline {
         let requests: [[String: Any]]
         if let layout = timeline.trackLayout {
-            let tracks = Dictionary(uniqueKeysWithValues: layout.tracks.map { ($0.id, $0) })
+            let louder = timeline.louderTracks
             requests = layout.enabledAudioClips.map {
-                ["id": $0.assetId, "kind": $0.audioPolicy, "gain_db": tracks[$0.trackId]?.preparedGainDb ?? 0]
+                ["id": $0.assetId, "kind": $0.audioPolicy, "gain_db": louder.contains($0.trackId) ? louderCopyGainDb : 0]
             }
         } else {
             requests = Set(timeline.segments.map { [$0.assetId, $0.kind] }).map { ["id": $0[0], "kind": $0[1]] }

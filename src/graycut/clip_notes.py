@@ -25,7 +25,7 @@ NEGATION = re.compile(r"\b(?:not|no|never|don['’]t|avoid|except)\b", re.I)
 SAME = re.compile(r'the\s+same(?:\s+\w+)?\s+recording')
 CARRIERS = {'broll_replace', 'media_add', 'screencast_update'}
 SAME_SECONDS = {'overlay_effect', 'overlay_effect_set', 'overlay_props', 'clip_effect', 'clip_effect_set', 'clip_props',
-                'clip_motion', 'clip_keyframes', 'clip_opacity', 'audio_enabled', 'link', 'unlink'}
+                'clip_motion', 'clip_keyframes', 'clip_opacity', 'clip_sound', 'audio_enabled', 'link', 'unlink'}
 DELETES = {'delete', 'delete_clips', 'overlay_delete', 'ripple_delete'}
 CUTS = {'split', 'split_clips', 'overlay_split', 'ripple_delete'}
 

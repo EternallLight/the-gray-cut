@@ -12,7 +12,7 @@ from .broll_timeline import (OVERLAY_KINDS, _decode_clip, _frame, _number, _vali
 from .script_norm import normalize_script
 from .sequences import FIRST_CUT, MAIN, sequence_path
 from .store import atomic_write
-from .tracks import clamp_fades, label, overlaps, validate_layout
+from .tracks import clamp_fades, cut_sound_fades, label, overlaps, validate_layout
 from .visual_brief import estimate_times
 
 
@@ -435,6 +435,8 @@ def apply_update(layout, overlays, op, assets, timebase, media, frame_size=None)
                 new['origin_id'] += piece['clip_id'][len(identity):]
                 if new.get('link_id') and identity in trims:
                     new['link_id'] += piece['clip_id'][len(identity):]
+                if identity in trims:
+                    cut_sound_fades(new, clip)
                 clamp_fades(new)
             if identity in effects:
                 if clip['kind'] != 'video':
