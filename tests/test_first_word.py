@@ -117,10 +117,11 @@ def test_a_dropped_first_try_stays_out():
 
 
 def test_a_lone_opener_stays_out():
-    line = [("So,", 3.5, 4.8), ("the", 4.8, 4.92), *_shift(EVENING[1:], -5.76)]
-    segments, rows = _cut(([*HARBOR, *line], [(0.97, 2.52), (3.48, 3.85), (4.75, 6.7)], None), False)
-    assert segments[-1].source_in_s > 4.5, segments
-    assert rows[-1] == "the evening everybody comes home."
+    for start in (3.45, 3.5, 3.6):
+        line = [("So,", start, 4.8), ("the", 4.8, 4.92), *_shift(EVENING[1:], -5.76)]
+        segments, rows = _cut(([*HARBOR, *line], [(0.97, 2.52), (3.48, 3.85), (4.75, 6.7)], None), False)
+        assert segments[-1].source_in_s > 4.5, (start, segments)
+        assert rows[-1] == "the evening everybody comes home.", (start, rows)
 
 
 def test_a_word_whisper_missed_keeps_its_time():

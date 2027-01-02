@@ -138,13 +138,16 @@ def clamp_word_end(start: float, end: float, regions) -> float:
 
 def voiced_part(start: float, end: float, regions, before: str) -> tuple[float, float] | None:
     # Whisper often starts a word after a pause inside the silence.
-    onset = max((s for s, _ in regions if start < s < end), default=None)
-    if onset is None or end - start > MAX_WORD_S:
+    heard = next(((s, min(end, e + 0.1)) for s, e in regions if start < s < end and e - s > 0.1), None)
+    if heard is None or end - start > MAX_WORD_S:
         return None
     opens_sentence = not before or before.rstrip().endswith((".", "!", "?"))
-    if any(s <= start <= e and not (opens_sentence and e - start <= 0.3) for s, e in regions):
-        return None
-    return onset, end
+    for s, e in regions:
+        if s <= start <= e:
+            after_other_speech = not before or start - s > e - start
+            if not (opens_sentence and after_other_speech and e - start <= 0.3):
+                return None
+    return heard
 
 
 UNHEARD_MIN_S = 2.0
