@@ -70,7 +70,10 @@ extension AppModel {
         if !has("talking_head"), timeline?.trackLayout?.clips.isEmpty == true { return "Add a clip first" }
         if let timeline, let lost = timeline.lostFiles, kind.isXML || kind == .otio
             || kind == .mp4 && timeline.movieAssetIDs.contains(where: { timeline.assets[$0]?.problem != nil }) { return lost }
-        if kind == .mp4, timeline != nil { return nil }
+        if kind == .mp4, let timeline {
+            let names = unplayableAssetIDs.intersection(timeline.movieAssetIDs).compactMap { timeline.assets[$0]?.filename }.sorted()
+            return names.isEmpty ? nil : "Cannot export. The Mac cannot play these files: \(names.joined(separator: ", ")). Delete their clips."
+        }
         if kind == .footageMap, !hasMappedFootage { return "Map footage first." }
         return timeline?.exportRefusals[kind.rawValue]
     }

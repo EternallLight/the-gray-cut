@@ -55,6 +55,7 @@ struct SequencePreview {
     var audioTrackIDs: [String: CMPersistentTrackID] = [:]
     var captionStyle: ShortsCaptionStyle?
     var greenScreen: GreenScreenConfiguration?
+    var unplayable: Set<String> = []
 }
 
 struct SequenceSnapshot {
