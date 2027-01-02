@@ -1034,7 +1034,7 @@ struct ExportModal: View {
                     .buttonStyle(GCButtonStyle(variant: .primary))
                     .accessibilityLabel("Export selected formats")
                     .keyboardShortcut(.defaultAction)
-                    .disabled(selected.isEmpty)
+                    .disabled(model.exportRefusal(Array(selected)) != nil)
             }
         }
     }

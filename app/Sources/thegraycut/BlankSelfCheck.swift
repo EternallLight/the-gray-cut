@@ -324,6 +324,40 @@ private func checkLostFiles(in root: URL, clips: (holiday: URL, beach: URL, musi
         problem == "missing" ? "Cannot export. These files are missing: \(name). Put them back, or delete their clips."
             : "Cannot export. These files have changed: \(name). Put the old files back, or delete their clips."
     }
+    func checkExportButton() async throws {
+        let button = "Export selected formats", refused = refusal(clips.silent.lastPathComponent, "missing")
+        model.dismissExportModal()
+        model.showExportOptions()
+        let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 460, height: 700), styleMask: [.titled], backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        window.contentView = NSHostingView(rootView: ExportModal().environmentObject(model))
+        NSApp.activate(ignoringOtherApps: true)
+        window.makeKeyAndOrderFront(nil)
+        NSApp.accessibilitySetValue(true, forAttribute: NSAccessibility.Attribute(rawValue: "AXEnhancedUserInterface"))
+        let sheet = InspectorHost(window: window)
+        sheet.settle()
+        for kind in [ExportKind.resolve, .mp4] { try check(sheet.press(kind.label), "\(kind.label) cannot be picked") }
+        try check(sheet.has(button, enabled: true), "Export is off with every file in place")
+        try files.moveItem(at: clips.silent, to: away)
+        try await comeBack("missing")
+        sheet.settle()
+        try sheet.snapshot(root.appendingPathComponent("blank-export-off.png"))
+        try check(sheet.has(button, enabled: false) && sheet.mentions(refused), "Export is on, or has no reason, with a lost file")
+        window.sendTestKey(36)
+        sheet.settle()
+        try check(!model.isExporting && model.exportResult == .selection, "Return starts an export with a lost file")
+        try files.moveItem(at: away, to: clips.silent)
+        try await comeBack(nil)
+        sheet.settle()
+        try sheet.snapshot(root.appendingPathComponent("blank-export-on.png"))
+        try check(sheet.has(button, enabled: true) && !sheet.mentions(refused), "Export stays off when the file is back")
+        window.sendTestKey(36)
+        sheet.settle()
+        try await wait("the export with the file back", model) { !model.isExporting && model.exportResult != .selection }
+        guard case .finished(let written, let left) = model.exportResult, written.count == 3, left.isEmpty else { throw AppError("With the file back the export ended with \(String(describing: model.exportResult))") }
+        sheet.close()
+        model.dismissExportModal()
+    }
     try await placeAll()
     try heard()
     try await wait("the first sequence to settle", model) { model.sequenceBlocker == nil }
@@ -351,8 +385,15 @@ private func checkLostFiles(in root: URL, clips: (holiday: URL, beach: URL, musi
                   "The export window says “\(model.exportRefusal(.mp4) ?? "nothing")”")
         let prepared = try await model.engine!.prepareAudio(model.timeline!)
         try check((try? buildComposition(prepared)) == nil, "An export can be built without \(name)")
-        let result = try await export()
-        try check(result == .finished(written: [], notExported: [.xml: refused, .resolve: refused, .mp4: refused]), "The export ended with \(String(describing: result))")
+        let movie = root.appendingPathComponent("refused.mp4")
+        try check(model.runExports([(.xml, root.appendingPathComponent("refused.xml")), (.mp4, movie)]) == refused && !model.isExporting, "An export without \(name) starts")
+        var phases: [String] = []
+        let watch = model.$exportPhaseText.sink { phases.append($0) }
+        model.runExports([(.srt, root.appendingPathComponent("lost.srt")), (.mp4, movie)])
+        try await wait("the words without the movie", model) { !model.isExporting }
+        watch.cancel()
+        guard case .finished(let words, let left) = model.exportResult, words.map(\.lastPathComponent) == ["lost.srt"], left == [.mp4: refused] else { throw AppError("The words and the movie ended with \(String(describing: model.exportResult))") }
+        try check(!phases.contains { $0.contains("private text") } && !files.fileExists(atPath: movie.path), "A refused movie still went through \(phases)")
 
         if url == clips.holiday, problem == "missing" {
             try check(await model.switchSequence(to: tall), "The tall sequence does not open: \(model.errorMessage ?? "")")
@@ -384,6 +425,7 @@ private func checkLostFiles(in root: URL, clips: (holiday: URL, beach: URL, musi
             try files.moveItem(at: away, to: url)
             try await comeBack(nil)
             try heard()
+            try await checkExportButton()
         }
         model.closeProject()
         print("lost file: \(name) \(problem)")

@@ -75,6 +75,11 @@ extension AppModel {
         return timeline?.exportRefusals[kind.rawValue]
     }
 
+    func exportRefusal(_ kinds: [ExportKind]) -> String? {
+        let refusals = kinds.map(exportRefusal)
+        return refusals.contains(nil) ? nil : refusals.first ?? "Pick a format first."
+    }
+
     func exportNativeMP4(using engine: EngineClient, to url: URL) async throws -> Data {
         guard let current = timeline else { throw AppError("Open a timeline before exporting MP4") }
         let timeline = configureGreenScreen(current)
