@@ -135,12 +135,13 @@ def _verify_sources(used: list[Asset], cancel: CancelToken | None = None, *, ver
         p = Path(a.path)
         try:
             st = p.stat()
+            if not verify_content and (st.st_mtime, st.st_size) == (a.mtime, a.size):
+                continue
+            facts = media_facts(p, cancel)
         except OSError:
             missing.append(a.filename)
             continue
-        if not verify_content and (st.st_mtime, st.st_size) == (a.mtime, a.size):
-            continue
-        if media_facts(p, cancel)['sha256'] != a.sha256:
+        if facts['sha256'] != a.sha256:
             changed.append(a.filename)
         else:
             # touched/copied, content intact — in-place so ingest's path-keyed

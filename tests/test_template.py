@@ -151,11 +151,13 @@ class BlankTests(unittest.TestCase):
             placed[sequence] = self.clips()
         away = self.root / 'away'
         for name in ids:
-            for problem in ('missing', 'changed'):
+            for problem, folder in (('missing', False), ('missing', True), ('changed', False)):
                 for sequence in placed:
-                    with self.subTest(name=name, problem=problem, sequence=sequence):
+                    with self.subTest(name=name, problem=problem, folder=folder, sequence=sequence):
                         source = self.root / name
                         source.rename(away)
+                        if folder:
+                            source.mkdir()
                         if problem == 'changed':
                             source.write_bytes(b'another file')
                         try:
@@ -181,6 +183,8 @@ class BlankTests(unittest.TestCase):
                             self.server._move_history(-1)
                             self.assertEqual(self.clips(), placed[sequence])
                         finally:
+                            if folder:
+                                source.rmdir()
                             away.replace(source)
                         self.assertEqual(self.timeline_with_lost_file(None, sequence), ({}, None))
                         self.assertEqual(self.clips(), placed[sequence])
