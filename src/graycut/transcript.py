@@ -40,6 +40,53 @@ def correction_words(words, correction):
             and correction['source_start'] <= w.start and w.end <= correction['source_end']]
 
 
+DASHES = ('-', '–', '—')
+
+
+def changed_words(ctx, cue, words, text, corrections):
+    heard = [w.original_words or (w,) for w in words]
+    scripted = {(w.idx, w.start): w for w in ctx.corrected[cue['asset_id']]} if cue['scripted'] else {}
+
+    def takes_gap(right, edge_changed):
+        if not scripted:
+            return False
+        before, after = heard[right - 1][-1], heard[right][0]
+        start, end = scripted[before.idx, before.start].char_hi, scripted[after.idx, after.start].char_lo
+        gap = ctx.span_by_id[cue['span_id']].text[start:end]
+        if start > end or gap.isspace():
+            return False
+        if gap.startswith('-'):
+            return True
+        pause = gap == '—' or gap != gap.strip() in DASHES
+        return edge_changed and (not pause or any(dash in word for word in new[i:j] for dash in DASHES))
+
+    shown, new = [w.text.split() for w in words], text.split()
+    a, b, i, j = 0, len(words), 0, len(new)
+    while a < b and new[i:j][:len(shown[a])] == shown[a]:
+        i += len(shown[a])
+        a += 1
+    while a < b and new[i:j][-len(shown[b - 1]):] == shown[b - 1]:
+        b -= 1
+        j -= len(shown[b])
+    while True:
+        chosen = [original for originals in heard[a:b] for original in originals]
+        lo = min((w.idx for w in chosen), default=0)
+        hi = max((w.idx + 1 for w in chosen), default=0)
+        touched = [c for c in corrections if c['word_lo'] < hi and lo < c['word_hi']]
+        empty = a == b or i == j
+        if a > 0 and (empty or any(c['word_lo'] < lo for c in touched)
+                      or takes_gap(a, new[i:j][:len(shown[a])] != shown[a])):
+            a -= 1
+            i -= len(shown[a])
+        elif b < len(words) and (empty or any(c['word_hi'] > hi for c in touched)
+                                  or takes_gap(b, new[i:j][-len(shown[b - 1]):] != shown[b - 1])):
+            j += len(shown[b])
+            b += 1
+        else:
+            return {'word_lo': lo, 'word_hi': hi, 'source_start': min(w.start for w in chosen),
+                    'source_end': max(w.end for w in chosen), 'text': ' '.join(new[i:j])}
+
+
 def merge_correction(current, change):
     def overlaps(c):
         return (c['asset_id'] == change['asset_id']
@@ -115,6 +162,7 @@ def corrected_stream(ctx, corrections):
         chosen = {(w.idx, w.start, w.end) for w in originals}
         replacement = replace(originals[0], text=correction['text'], end=originals[-1].end,
                               char_lo=-1, char_hi=-1, precise=False, original_words=tuple(originals),
+                              anchor_midpoints=(),
                               hyphen_next=originals[-1].hyphen_next)
         streams[aid] = [w for w in streams[aid] if (w.idx, w.start, w.end) not in chosen] + [replacement]
         streams[aid].sort(key=lambda w: (w.start, w.idx))

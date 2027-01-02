@@ -600,6 +600,14 @@ class FixWordInATightCut(FixWordAfterAPause):
         words[3], words[4] = replace(words[3], end=2), replace(words[4], start=2)
 
 
+class FixWordBeforeACut(TwoClaudLines):
+    def test_the_fix_stays_after_a_split_later_in_the_line(self):
+        text, error = self.fix(.5)
+        self.assertFalse(error, text)
+        self.hand('split_clips', clip_ids=['segment:0'], at_frame=43)
+        self.assertEqual(self.lines(), ['Alpha uses Claude', 'daily.'])
+
+
 class FixWordAtASharedPrintedStart(TwoClaudLines):
     def retime(self, words):
         for index in range(4):

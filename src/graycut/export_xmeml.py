@@ -58,12 +58,6 @@ def ref_take(assets: dict[str, Asset]) -> Asset:
     return takes[0] if takes else next(iter(assets.values()))
 
 
-def sequence_spec(assets: dict[str, Asset]) -> tuple[int, int]:
-    """Canonical display size: the reference Take's dimensions after rotation."""
-    a = ref_take(assets)
-    return (a.height, a.width) if a.rotation % 180 == 90 else (a.width, a.height)
-
-
 def sequence_size(assets: dict[str, Asset], media=(), stored=None) -> tuple[int, int]:
     if stored:
         return tuple(stored)

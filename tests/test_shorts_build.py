@@ -20,7 +20,7 @@ from graycut.edits import load_history
 from graycut.models import Asset, Attempt, EditSegment
 from graycut.reconciler import _greedy_window
 from graycut.script_norm import normalize_script
-from graycut.sequences import MAIN, PER_SEQUENCE, load_sequences
+from graycut.sequences import FPS, MAIN, PER_SEQUENCE, load_sequences
 from graycut.server import BUSY, INVALID_EDIT, INVALID_PARAMS, RpcError, Server
 from graycut.words import corrected_by_asset
 
@@ -127,8 +127,8 @@ class ShortsBuildTests(BuildFixture):
         sid = reply['sequence']['id']
         entry = load_sequences(self.project)[-1]
         self.assertEqual(entry, {'id': sid, 'name': 'First', 'width': 1080, 'height': 1920,
-                                 'captions': {'on': True, 'style': 'default'}, 'shorts_layout': 'face_card'})
-        self.assertEqual(reply['sequence'], entry)
+                                 'captions': {'on': True, 'style': 'default'}, 'shorts_layout': 'face_card', 'fps': FPS})
+        self.assertEqual({**reply['sequence'], 'fps': FPS}, entry)
         self.assertEqual([s['id'] for s in reply['sequences']], [MAIN, sid])
         self.assertEqual(reply['sequences'][-1]['shorts_layout'], 'face_card')
         ops = load_history(self.project, sid).ops
@@ -156,7 +156,7 @@ class ShortsBuildTests(BuildFixture):
                 reply = self.create(layout=layout)
                 entry = reply['sequence']
                 self.assertEqual(entry.get('shorts_layout'), layout)
-                self.assertEqual(load_sequences(self.project)[-1], entry)
+                self.assertEqual(load_sequences(self.project)[-1], {**entry, 'fps': FPS})
                 self.assertEqual(reply['sequences'][-1].get('shorts_layout'), layout)
                 with patch.dict('os.environ', {'GRAYCUT_TRASH_DIR': str(self.root / 'trash')}):
                     self.server.m_sequences_delete({'id': entry['id']})
