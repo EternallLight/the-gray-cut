@@ -305,10 +305,10 @@ func runTracksSelfCheck(project: String, evidence: String) async -> Bool {
         let firstXML = try Data(contentsOf: xml)
         try await closeDialog()
         print("Native Export modal allowed MP4, refused OTIO and wrote Premiere XML with its supporting media")
+        model.showExportModal = true
         model.exportSelected([.otio])
         let refusedText = try await dialog("otio-only")
-        guard model.exportResult == .finished(written: [], notExported: [.otio: otioRefusal]),
-              refusedText.contains("Export failed"), refusedText.contains("\(ExportKind.otio.label) was not exported"), refusedText.contains(otioRefusal) else {
+        guard model.exportResult == .failed(otioRefusal), refusedText.contains("Export failed"), refusedText.contains(otioRefusal) else {
             throw AppError("Refused OTIO did not explain itself: \(String(describing: model.exportResult))")
         }
         try await closeDialog()

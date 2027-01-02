@@ -3184,6 +3184,7 @@ final class AppModel: ObservableObject {
         guard let engine, !isExporting, !fillOrMapBusy, !coveragePlanning, !switchingSequence, !jobs.isEmpty else {
             return "Wait for the current task to finish."
         }
+        if let refusal = exportRefusal(jobs.map(\.0)) { return refusal }
         isExporting = true
         exportCancelRequested = false
         errorMessage = nil
@@ -3214,14 +3215,15 @@ final class AppModel: ObservableObject {
                     await prepareUnpreparedInsets(duringExport: true)
                     guard self.engine === engine else { return }
                 }
-                if jobs.contains(where: { $0.0.isXML || $0.0 == .mp4 }) {
+                let refused = jobs.reduce(into: [ExportKind: String]()) { $0[$1.0] = exportRefusal($1.0) }
+                if jobs.contains(where: { ($0.0.isXML || $0.0 == .mp4) && refused[$0.0] == nil }) {
                     try await checkScreenText(using: engine)
                     guard self.engine === engine else { return }
                 }
                 for (index, (kind, url)) in jobs.enumerated() {
                     guard self.engine === engine else { return }
                     if exportCancelRequested { throw CancellationError() }
-                    if let reason = exportRefusal(kind) {
+                    if let reason = refused[kind] ?? exportRefusal(kind) {
                         notExported[kind] = reason
                         continue
                     }
