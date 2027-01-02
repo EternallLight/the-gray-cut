@@ -70,19 +70,19 @@ treatment and glow use the same visibility masks and existing animation timing.
 Premiere XML preserves source tracks and separate audio clips. Volume effects and
 disabled audio tracks carry the mix without flattening audio. XML links original
 video and audio files, preserving their mono or stereo channels and sample rates.
-Stereo narration stays stereo in XML; the preview mixes narration to mono.
+Stereo narration stays stereo in XML; the preview and the MP4 mix narration to mono.
 Talking-head insets use nested sequences and source crop and motion instructions.
 Numbered section nests remain editable.
 
-Only highlight multiply and glow passes need generated movies. Native export stores
-them in `export-assets/highlights/` inside the Gray Cut project and links them
-without copying media into the exports folder. Unchanged exports reuse validated
-assets. Changed pictures, effects, inset geometry or source file metadata generate
-new assets without replacing files referenced by earlier XML exports. Glow uses
-premultiplied black alpha; multiply carries highlight color and 50% background
-dimming. Original media and the project’s generated assets must stay available to
-Premiere. Later Premiere timing edits do not regenerate these masks or update the
-independent inset sequence.
+Highlight multiply and glow passes need generated movies. Native export stores them in
+`export-assets/highlights/` inside the Gray Cut project and links them. With captions
+on, a caption movie is saved next to the XML. A tall sequence also saves a few PNG
+pictures there. Source media is never copied. Unchanged exports reuse validated assets.
+Changed pictures, effects, inset geometry or source file metadata generate new assets
+without replacing files referenced by earlier XML exports. Glow uses premultiplied black
+alpha; multiply carries highlight color and 50% background dimming. Original media and
+the project’s generated assets must stay available to Premiere. Later Premiere timing
+edits do not regenerate these masks or update the independent inset sequence.
 
 The additive `track_layout` timeline field contains versioned tracks and resolved
 components. Component source bounds travel as exact `{num, den}` seconds in
@@ -93,14 +93,15 @@ link and unlink components or enable their source audio. Preview audio preparati
 additionally accepts a positive `gain_db` per request. Native XML export supplies
 `track_export` and its generated `effect_media`.
 
-The first accepted `timeline_edit` gives the project a stored layout. From then on
-MP4 and OTIO refuse it, because they cannot reproduce the arrangement or audio mix.
-The timeline's `export_refusals` field maps each refused format to its reason, so
-the Export window disables it before anything is written. When one export writes
-some files and other formats are refused, fail or are cancelled, the outcome lists
-the written files with their warnings and the reason for each missing format.
-Existing legacy exports retain their documented behavior. This change adds no
-Final Cut exporter, composed MP4 renderer, transcription or AI service dependency.
+The first accepted `timeline_edit` gives the project a stored layout. From then on OTIO
+refuses it, because it cannot reproduce the arrangement or audio mix. The app makes the
+MP4 with its own renderer, from the same composition as the preview. Only the engine's
+`render` call refuses a stored layout. The timeline's `export_refusals` field maps each
+format that the engine cannot write to its reason. The Export window disables OTIO for
+it before anything is written. For `mp4`, the app reads it as a sign to use its own
+renderer. When one export writes some files and other formats are refused, fail or are
+cancelled, the outcome lists the written files with their warnings and the reason for
+each missing format. There is no Final Cut exporter.
 
 ## Verification
 

@@ -23,8 +23,8 @@ silently cut a word I needed." This page is the contract.
   **Hear** to play the line from your recording, or **Put back** to add it to the cut. The
   list has limits; see [the end of this page](#how-to-see-everything-it-flagged). *(D5)*
 - **Never silently makes a low-confidence cut.** When alignment confidence is low,
-  the segment is **flagged** (and it becomes a Premiere marker on export), never
-  quietly trimmed to a guess. *(criterion 6)*
+  the segment is **flagged** (and listed in **Review**), never quietly trimmed to a
+  guess. *(criterion 6)*
 - **Never drops a sentence it couldn't place.** A script sentence with no confident
   take becomes an **uncovered** item in the review queue for you to fill manually —
   it is never omitted without telling you.
@@ -179,8 +179,9 @@ any assist request the engine declined, **Output-QA findings** on a rendered exp
 warning when edits
 moved after the QA ran), and **pacing suggestions** (see below). Click an item to
 jump there; check it off when you've looked. The
-**diagnostics report** (`diagnostics/report.html`) explains every selection decision,
-and low-confidence spans export as **Premiere markers** so they survive the round-trip.
+**diagnostics report** (`diagnostics/report.html`) explains every selection decision.
+The Premiere XML carries only the marks that you set with **Mark** and the section
+starts.
 
 The group **Left out: not in the script** lists whole extra lines. It also shows what was
 left out when you said three or more extra words inside a script sentence. The same line

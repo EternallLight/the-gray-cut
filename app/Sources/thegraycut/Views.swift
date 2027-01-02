@@ -1016,7 +1016,7 @@ struct ExportModal: View {
                     .fixedSize(horizontal: false, vertical: true)
             }
             if selected.contains(where: \.isXML) {
-                Text("Original videos stay linked to their current locations. Keep the supporting media folder with the XML. Highlight and dimming layers are baked from this arrangement, including the clips that cover them. Moving, trimming or restacking pictures in your editor can leave them out of date, so export again after such changes.")
+                Text("Original videos stay linked to their current locations. Keep the project and the files next to the XML too. Highlight and dimming layers are baked from this arrangement, including the clips that cover them. Moving, trimming or restacking pictures in your editor can leave them out of date, so export again after such changes.")
                     .font(.caption).foregroundColor(GC.warn)
                     .fixedSize(horizontal: false, vertical: true)
             }
