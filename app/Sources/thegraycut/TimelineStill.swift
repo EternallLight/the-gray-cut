@@ -10,7 +10,7 @@ func renderTimelineStill(_ timeline: Timeline, at seconds: Double, crop: [Double
         if var layout = timeline.trackLayout {
             layout.tracks.removeAll { $0.kind != "video" }
             layout.clips.removeAll { $0.kind != "video" }
-            let built = try buildTrackComposition(timeline, layout: layout)
+            let built = try buildTrackComposition(timeline, layout: layout, skipLostFiles: true)
             (composition, video) = (built.comp, built.video)
         } else {
             (composition, video, _) = try buildComposition(timeline)

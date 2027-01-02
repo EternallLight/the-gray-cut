@@ -201,9 +201,10 @@ extension AppModel {
 
 extension AppModel {
     var playerWarnings: [String] {
-        let missing = "Media source is missing: "
-        return openWarnings.filter { !$0.hasPrefix(missing) } + mediaEntries.filter { !$0.available }.map { missing + $0.asset.path }
-            + (timeline?.insetWarnings ?? [])
+        let placed = timeline?.assets ?? [:]
+        let lost = placed.values.filter { $0.problem != nil }.map { "\($0.filename) \($0.problem == "missing" ? "is missing" : "has changed")" }
+            + mediaEntries.filter { !$0.available && placed[$0.asset.id] == nil }.map { "\($0.asset.filename) is missing" }
+        return openWarnings.filter { !$0.hasPrefix("Media source is missing: ") } + lost.sorted() + (timeline?.insetWarnings ?? [])
     }
 }
 

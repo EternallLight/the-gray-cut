@@ -26,6 +26,7 @@ import time
 import traceback
 import uuid
 from concurrent.futures import ThreadPoolExecutor
+from contextlib import suppress
 from copy import copy, deepcopy
 from dataclasses import asdict, dataclass, replace
 from functools import partial
@@ -160,6 +161,11 @@ def _saved_shorts_layout(item):
     return layout if isinstance(layout, str) and layout in SHORTS_LAYOUTS else DEFAULT_SHORTS_LAYOUT
 
 
+def _file_problem(asset):
+    problem = source_problem(asset)
+    return problem and ('missing' if problem[0] == 'missing' else 'changed')
+
+
 def _effects_enabled(last):
     if getattr(last, 'layout', None) is not None:
         return any(e['enabled'] for c in last.layout['clips'] if c['kind'] == 'video' for e in c.get('effects', []))
@@ -198,6 +204,7 @@ def serialize_timeline(segments, by_id, timebase: int = TIMEBASE, *, overlays=()
         assets[aid] = {"id": a.id, "path": a.path, "filename": a.filename,
                        "width": a.width, "height": a.height, "is_vfr": a.is_vfr,
                        "has_audio": a.has_audio, "duration_s": a.duration_s, "rotation": a.rotation,
+                       "problem": _file_problem(a),
                        "fps": {"num": int(fn), "den": int(fd or 1)}}
     # explicit canonical geometry: the shell must never infer the render/preview
     # size from whichever assets happen to be in use (external-only timelines)
@@ -229,7 +236,8 @@ def serialize_timeline(segments, by_id, timebase: int = TIMEBASE, *, overlays=()
             if aid not in assets:
                 a = by_id[aid]
                 assets[aid] = dict(id=aid, path=a.path, filename=a.filename, width=a.width, height=a.height,
-                                   is_vfr=a.is_vfr, has_audio=a.has_audio, rotation=a.rotation, fps=dict(num=timebase, den=1))
+                                   is_vfr=a.is_vfr, has_audio=a.has_audio, rotation=a.rotation, fps=dict(num=timebase, den=1),
+                                   problem=_file_problem(a))
     return result
 
 
@@ -1352,13 +1360,14 @@ class Server:
 
     @staticmethod
     def _preview_audio(request, cancel):
-        from .render import normalized_audio, prepared_gain
+        from .render import SourceChangedError, normalized_audio, prepared_gain
         paths = {}
         for aid, kind in sorted({(aid, kind) for aid, kind, _ in request.pairs}):
             cancel.check()
             asset = request.assets[aid]
             if asset.has_audio:
-                paths.setdefault(aid, {})[kind] = normalized_audio(asset, kind, request.cache, cancel)
+                with suppress(SourceChangedError):
+                    paths.setdefault(aid, {})[kind] = normalized_audio(asset, kind, request.cache, cancel)
         for aid, kind, gain in request.pairs:
             if gain > 0 and kind in paths.get(aid, {}):
                 paths[aid][f'{kind}@{gain:.6f}'] = prepared_gain(paths[aid][kind], gain, cancel)
@@ -1515,11 +1524,14 @@ class Server:
             raise RpcError(INVALID_PARAMS, "out (mp4 path) is required")
         if reason := self._export_refusals(last).get('mp4'):
             raise RpcError(INVALID_PARAMS, reason)
-        from .render import render         # local: only this path needs ffmpeg wiring
+        from .render import SourceChangedError, render  # local: only this path needs ffmpeg wiring
         # the replay registry, not st.by_id: it carries insert-op external assets
-        result = render(last.segments, last.assets, out,
-                        str(Path(self._session.project) / "cache"),
-                        log=self._progress, cancel=self._cancel)
+        try:
+            result = render(last.segments, last.assets, out,
+                            str(Path(self._session.project) / "cache"),
+                            log=self._progress, cancel=self._cancel)
+        except SourceChangedError as exc:
+            raise RpcError(INVALID_PARAMS, str(exc)) from exc
         appearances, _, warnings = inset_appearances(
             self._session.project, last.segments, getattr(last, "overlays", ()), last.assets, TIMEBASE)
         export_warnings = list(warnings)
@@ -1567,7 +1579,12 @@ class Server:
 
     def _inset_wire(self, timeline: dict, overlays=None, layout=None) -> dict:
         from .broll_run import load_settings
+        from .render import lost_files_text
         last = self._need_last()
+        missing, changed = ([asset['filename'] for asset in timeline['assets'].values() if asset['problem'] == problem]
+                            for problem in ('missing', 'changed'))
+        if missing or changed:
+            timeline['lost_files'] = lost_files_text(missing, changed)
         timeline['include_talking_head'] = load_settings(self._need_session().project).get('include_talking_head', True)
         timeline['export_refusals'] = self._export_refusals(last)
         if self._is_tall():
@@ -4350,6 +4367,7 @@ class Server:
                 nests = []
         if track_xml:
             from .export_tracks import write_tracks
+            from .render import SourceChangedError
             finishing = Finishing(
                 look=look, kit=kit, kit_path=p['finishing_kit'] if kit else None, skipped=skipped,
                 graphics_modes=graphics_modes(self._session.project, last.assets) if self._session else {},
@@ -4362,7 +4380,7 @@ class Server:
                                      size=self._stored_size(), name=self._export_name(), tall=tall,
                                      captions=captions_clip or None, finishing=finishing,
                                      section_starts=starts, spans=last.span_by_id, resolve=resolve)
-            except (ValueError, OSError) as exc:
+            except (ValueError, OSError, SourceChangedError) as exc:
                 raise RpcError(INVALID_PARAMS, str(exc)) from exc
             res['xml'] = out_xml
             res['finishing'] = str(manifest_path(out_xml))

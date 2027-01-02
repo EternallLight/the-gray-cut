@@ -17,6 +17,7 @@ func runBlankSelfCheck(evidence: String) async -> Bool {
         try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
         let clips = try makeClips(in: root)
         try await checkBlank(in: root, clips: clips)
+        try await checkLostFiles(in: root, clips: clips)
         try await checkNewMac(in: root, video: clips.holiday)
         try await checkBothKinds(in: root, video: clips.beach)
         try await checkTutorial(in: root, screencast: clips.silent)
@@ -241,6 +242,167 @@ private func checkBlank(in root: URL, clips: (holiday: URL, beach: URL, music: U
     again.engineFactory = real
     host.close()
     again.closeProject()
+}
+
+private let lostClipStarts = ["holiday.mp4": 0.0, "beach.mp4": 3, "silent.mp4": 6, "music.caf": 9]
+
+@MainActor
+private func played(_ model: AppModel) throws -> [String: (picture: Bool, sound: Bool)] {
+    guard let item = model.player?.currentItem else { throw AppError("No player item") }
+    let pictures = AVAssetImageGenerator(asset: item.asset)
+    pictures.videoComposition = item.videoComposition
+    pictures.requestedTimeToleranceBefore = .zero
+    pictures.requestedTimeToleranceAfter = .zero
+    return try lostClipStarts.mapValues { start in
+        let image = try pictures.copyCGImage(at: CMTime(seconds: start + 1.5, preferredTimescale: 600), actualTime: nil)
+        var pixel = [UInt8](repeating: 0, count: 4)
+        CGContext(data: &pixel, width: 1, height: 1, bitsPerComponent: 8, bytesPerRow: 4, space: CGColorSpaceCreateDeviceRGB(),
+                  bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)!.draw(image, in: CGRect(x: 0, y: 0, width: 1, height: 1))
+        return (pixel.prefix(3).contains { $0 > 40 }, try loudness(item.asset, mix: item.audioMix, at: start + 1) > 0.001)
+    }
+}
+
+private func loudness(_ asset: AVAsset, mix: AVAudioMix?, at second: Double) throws -> Float {
+    let reader = try AVAssetReader(asset: asset)
+    let output = AVAssetReaderAudioMixOutput(audioTracks: asset.tracks(withMediaType: .audio), audioSettings: [
+        AVFormatIDKey: kAudioFormatLinearPCM, AVLinearPCMIsFloatKey: true, AVLinearPCMBitDepthKey: 32, AVLinearPCMIsNonInterleaved: false])
+    output.audioMix = mix
+    reader.timeRange = CMTimeRange(start: CMTime(seconds: second, preferredTimescale: 600), duration: CMTime(seconds: 1, preferredTimescale: 600))
+    reader.add(output)
+    guard reader.startReading() else { throw reader.error ?? AppError("The sound cannot be read") }
+    var peak: Float = 0
+    while let sample = output.copyNextSampleBuffer(), let block = CMSampleBufferGetDataBuffer(sample) {
+        var values = [Float](repeating: 0, count: CMBlockBufferGetDataLength(block) / 4)
+        _ = values.withUnsafeMutableBytes { CMBlockBufferCopyDataBytes(block, atOffset: 0, dataLength: $0.count, destination: $0.baseAddress!) }
+        peak = max(peak, values.map(abs).max() ?? 0)
+    }
+    guard reader.status == .completed else { throw reader.error ?? AppError("The sound stopped early") }
+    return peak
+}
+
+@MainActor
+private func checkLostFiles(in root: URL, clips: (holiday: URL, beach: URL, music: URL, silent: URL)) async throws {
+    let files = FileManager.default, away = root.appendingPathComponent("away")
+    let dir = root.appendingPathComponent("Lost.thegraycut")
+    _ = try makeBlank(at: dir)
+    let sources = [clips.holiday, clips.beach, clips.silent, clips.music]
+    var model = makeModel()
+    try await open(dir, in: model)
+    for (role, urls) in [("video", Array(sources.prefix(3))), ("audio", [clips.music])] {
+        model.addProjectMedia(urls, role: role)
+        try await wait("the \(role) files", model) { model.mediaEntries.count >= urls.count && model.mediaEntries.contains { $0.role == role } && model.canEditTimeline }
+    }
+    func placeAll() async throws {
+        for url in sources {
+            guard let entry = model.mediaEntries.first(where: { $0.asset.filename == url.lastPathComponent }),
+                  let track = model.timeline?.trackLayout?.tracks.first(where: { $0.id == (url == clips.music ? "a2" : "v1") }) else { throw AppError("No place for \(url.lastPathComponent)") }
+            let before = placed(model).count
+            try check(model.placeMedia(entry, on: track, at: Int(lostClipStarts[url.lastPathComponent]! * 30)), "\(url.lastPathComponent) cannot be placed")
+            try await wait("\(url.lastPathComponent) on the timeline", model) { placed(model).count > before && model.canEditTimeline && !model.previewRebuilding }
+        }
+    }
+    func heard(without lost: String? = nil) throws {
+        for (name, seen) in try played(model) {
+            try check(seen.picture == (name != lost && name != "music.caf") && seen.sound == (name != lost && name != "silent.mp4"),
+                      "With \(lost ?? "nothing") lost, \(name) has picture \(seen.picture) and sound \(seen.sound)")
+        }
+    }
+    func comeBack(_ problem: String?) async throws {
+        NotificationCenter.default.post(name: NSApplication.didBecomeActiveNotification, object: nil)
+        try await wait("the files to be checked again", model) { model.timeline?.assets.values.compactMap(\.problem) == (problem.map { [$0] } ?? []) && !model.previewRebuilding }
+    }
+    func export() async throws -> AppModel.ExportResult? {
+        model.runExports([(.xml, root.appendingPathComponent("lost.xml")), (.resolve, root.appendingPathComponent("lost resolve.xml")), (.mp4, root.appendingPathComponent("lost.mp4"))])
+        try await wait("the export with a lost file", model) { !model.isExporting }
+        return model.exportResult
+    }
+    func refusal(_ name: String, _ problem: String) -> String {
+        problem == "missing" ? "Cannot export. These files are missing: \(name). Put them back, or delete their clips."
+            : "Cannot export. These files have changed: \(name). Put the old files back, or delete their clips."
+    }
+    try await placeAll()
+    try heard()
+    try await wait("the first sequence to settle", model) { model.sequenceBlocker == nil }
+    await model.createSequence(tall: true)
+    try await wait("the tall sequence", model) { model.activeSequenceID != MainSequence.id && model.canEditTimeline && model.timeline?.sequenceFormat.height == 1920 }
+    try await placeAll()
+    let (tall, tallCut) = (model.activeSequenceID, placed(model))
+    try await wait("the tall sequence to settle", model) { model.sequenceBlocker == nil }
+    try check(await model.switchSequence(to: MainSequence.id), "Main does not open")
+    let cut = placed(model)
+    model.closeProject()
+
+    for (url, problem) in [(clips.holiday, "missing"), (clips.holiday, "changed"), (clips.silent, "missing"), (clips.music, "missing")] {
+        let name = url.lastPathComponent
+        try files.moveItem(at: url, to: away)
+        if problem == "changed" { try files.copyItem(at: clips.beach, to: url) }
+        model = makeModel()
+        try await open(dir, in: model)
+        let line = problem == "missing" ? "\(name) is missing" : "\(name) has changed"
+        try check(placed(model) == cut && model.playerWarnings == [line] && model.errorMessage == nil,
+                  "With \(name) \(problem) the cut is \(placed(model)), the warnings are \(model.playerWarnings), the error is \(model.errorMessage ?? "none")")
+        try heard(without: name)
+        let refused = refusal(name, problem)
+        try check([ExportKind.xml, .resolve, .otio, .mp4].allSatisfy { model.exportRefusal($0) == refused } && model.exportRefusal(.srt) == nil,
+                  "The export window says “\(model.exportRefusal(.mp4) ?? "nothing")”")
+        let prepared = try await model.engine!.prepareAudio(model.timeline!)
+        try check((try? buildComposition(prepared)) == nil, "An export can be built without \(name)")
+        let result = try await export()
+        try check(result == .finished(written: [], notExported: [.xml: refused, .resolve: refused, .mp4: refused]), "The export ended with \(String(describing: result))")
+
+        if url == clips.holiday, problem == "missing" {
+            try check(await model.switchSequence(to: tall), "The tall sequence does not open: \(model.errorMessage ?? "")")
+            try await wait("the tall sound", model) { !model.previewRebuilding && (try? played(model))?["beach.mp4"]?.sound == true }
+            try check(placed(model) == tallCut && model.playerWarnings == [line], "The tall sequence shows \(model.playerWarnings)")
+            try heard(without: name)
+            try check(await model.switchSequence(to: MainSequence.id), "Main does not open again")
+            let lost = model.timeline!.trackLayout!.clips.filter { model.timeline!.assets[$0.assetId]?.filename == name }.map(\.id)
+            _ = await model.sendEdit(["kind": "timeline_edit", "action": "delete_clips", "clip_ids": lost])
+            try check(model.exportRefusal(.mp4) == nil && model.playerWarnings == [line], "After the delete the export window says “\(model.exportRefusal(.mp4) ?? "nothing")”, the warnings are \(model.playerWarnings)")
+            guard case .finished(let written, let left) = try await export(), written.count == 3, left.isEmpty else { throw AppError("No export after the delete: \(String(describing: model.exportResult))") }
+            model.undo()
+            try await wait("the undo", model) { placed(model) == cut && model.canEditTimeline && !model.previewRebuilding }
+            try heard(without: name)
+        }
+        if problem == "changed" { try files.removeItem(at: url) }
+        try files.moveItem(at: away, to: url)
+        try await comeBack(nil)
+        try check(placed(model) == cut && model.exportRefusal(.mp4) == nil, "The cut changed when \(name) came back")
+        try heard()
+        try await wait("the warning to go away", model) { model.playerWarnings.isEmpty }
+        if url == clips.silent {
+            try files.moveItem(at: url, to: away)
+            try check(model.exportRefusal(.mp4) == nil, "The app knows too early")
+            let late = try await export()
+            guard case .finished(let written, let left) = late, written.isEmpty, left.count == 3, left.values.allSatisfy({ $0.contains(name) }) else { throw AppError("A file lost a moment ago gives \(String(describing: late))") }
+            try await comeBack("missing")
+            try heard(without: name)
+            try files.moveItem(at: away, to: url)
+            try await comeBack(nil)
+            try heard()
+        }
+        model.closeProject()
+        print("lost file: \(name) \(problem)")
+    }
+
+    let single = root.appendingPathComponent("Single.thegraycut")
+    _ = try makeBlank(at: single)
+    model = makeModel()
+    try await open(single, in: model)
+    model.addProjectMedia([clips.silent], role: "video")
+    try await wait("the only file", model) { model.mediaEntries.count == 1 && model.canEditTimeline }
+    try check(model.placeMedia(model.mediaEntries[0], on: model.timeline!.trackLayout!.tracks[0], at: 0), "The only file cannot be placed")
+    try await wait("the only clip", model) { placed(model).count == 1 && model.canEditTimeline && !model.previewRebuilding }
+    model.closeProject()
+    try files.moveItem(at: clips.silent, to: away)
+    model = makeModel()
+    try await open(single, in: model)
+    try await wait("the player of a project without any file", model) { model.player?.currentItem?.status == .readyToPlay }
+    try check(placed(model).count == 1 && model.errorMessage == nil, "A project without any file shows “\(model.errorMessage ?? "no clip")”")
+    try files.moveItem(at: away, to: clips.silent)
+    try await comeBack(nil)
+    model.closeProject()
+    print("lost file: the only one")
 }
 
 @MainActor

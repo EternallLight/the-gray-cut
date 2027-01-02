@@ -2063,8 +2063,8 @@ private func checkBrollReviewFixes(root: URL, reply: Data) async throws {
     awayRPC.preparedMedia = entries
     let away = try model(awayRPC)
     away.mediaEntries = try decoder.decode(BrollMediaReply.self, from: JSONSerialization.data(withJSONObject: ["media": entries])).media
-    let missingLine = "Media source is missing: \(away.mediaEntries[0].asset.path)"
-    away.openWarnings = [missingLine, "Unrelated fixture warning"]
+    let missingLine = "\(away.mediaEntries[0].asset.filename) is missing"
+    away.openWarnings = ["Media source is missing: \(away.mediaEntries[0].asset.path)", "Unrelated fixture warning"]
     _ = away.liveGraphics
     let asked = { awayRPC.requests.filter { $0 == "media.list" }.count }
     func comeBack() async throws {
