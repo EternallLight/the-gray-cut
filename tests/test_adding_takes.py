@@ -354,6 +354,21 @@ class SequenceSizeTests(ProjectSteps, unittest.TestCase):
         self.edit(action='place', asset_id=self.role('screencast'), track_id='v2', start_frame=400)
         self.assertEqual(self.exported(), (128, 72))
 
+    def test_a_pasted_clip_stays_with_its_original_when_takes_bring_another_size(self):
+        video = lambda: [c for c in self.server._last.layout['clips'] if c['kind'] == 'video' and c['track_id'] == 'v2']
+        for size, offset in ((None, (24, 13.5)), ((640, 360), (160, 90))):
+            with self.subTest(size=size):
+                self.setUp()
+                self.open(media=[('screen.mp4', 'screencast')])
+                self.edit(action='place', asset_id=self.role('screencast'), track_id='v2', start_frame=0)
+                self.edit(action='clip_motion', clip_id=video()[0]['id'], motion={'offset_x': 24.0, 'offset_y': 13.5, 'scale': .5})
+                copied = self.server.m_clipboard_copy({'clip_ids': [video()[0]['id']], 'expected_revision': self.server._session.history.revision})
+                self.edit(action='paste_clips', snapshot=copied, start_frame=90)
+                if size:
+                    self.server.m_edits_apply({'kind': 'resize', 'width': size[0], 'height': size[1]})
+                self.open(takes=True)
+                self.assertEqual([(c['motion']['offset_x'], c['motion']['offset_y']) for c in video()], [offset] * 2)
+
     def test_an_edited_cut_keeps_its_size_when_the_take_changes(self):
         self.open(takes=True)
         media(self.root / '1.mp4', '64x36')

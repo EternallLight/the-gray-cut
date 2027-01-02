@@ -17,6 +17,7 @@ func runBlankSelfCheck(evidence: String) async -> Bool {
         try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
         let clips = try makeClips(in: root)
         try await checkBlank(in: root, clips: clips)
+        try await checkSizes(in: root, main: clips.holiday, corner: clips.beach)
         try await checkLostFiles(in: root, clips: clips)
         try await checkNewMac(in: root, video: clips.holiday)
         try await checkBothKinds(in: root, video: clips.beach)
@@ -242,6 +243,86 @@ private func checkBlank(in root: URL, clips: (holiday: URL, beach: URL, music: U
     again.engineFactory = real
     host.close()
     again.closeProject()
+}
+
+@MainActor
+private func checkSizes(in root: URL, main: URL, corner: URL) async throws {
+    let dir = root.appendingPathComponent("Sizes.thegraycut")
+    _ = try makeBlank(at: dir)
+    let model = makeModel()
+    try await open(dir, in: model)
+    model.addProjectMedia([main, corner], role: "video")
+    try await wait("two videos", model) { model.mediaEntries.count == 2 && model.canEditTimeline }
+    func place(_ url: URL, on track: String) async throws -> TrackClip {
+        guard let entry = model.mediaEntries.first(where: { $0.asset.filename == url.lastPathComponent }),
+              let lane = model.timeline?.trackLayout?.tracks.first(where: { $0.id == track }) else { throw AppError("No place for \(url.lastPathComponent)") }
+        try check(model.placeMedia(entry, on: lane, at: 0), "\(url.lastPathComponent) cannot be placed")
+        var clip: TrackClip?
+        try await wait("a clip on \(track)", model) {
+            clip = model.timeline?.trackLayout?.clips.first { $0.trackId == track }
+            return clip != nil && model.canEditTimeline
+        }
+        return clip!
+    }
+    func size() -> [Int] { [model.timeline!.sequenceFormat.width, model.timeline!.sequenceFormat.height] }
+    func resize(_ size: [Int]) async throws {
+        guard await model.sendEdit(["kind": "resize", "width": size[0], "height": size[1]]) != nil else { throw AppError("No new size: \(model.errorMessage ?? "")") }
+    }
+    func checkPicture(_ image: CGImage, _ place: String) throws {
+        func color(_ x: Double, _ y: Double) -> [UInt8] {
+            var pixel = [UInt8](repeating: 0, count: 4)
+            CGContext(data: &pixel, width: 1, height: 1, bitsPerComponent: 8, bytesPerRow: 4, space: CGColorSpaceCreateDeviceRGB(),
+                      bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)!
+                .draw(image, in: CGRect(x: -x * Double(image.width), y: -(1 - y) * Double(image.height), width: Double(image.width), height: Double(image.height)))
+            return pixel
+        }
+        let inside = [color(0.55, 0.75), color(0.75, 0.75), color(0.97, 0.75)], outside = [color(0.45, 0.5), color(0.45, 0.75)]
+        try check(inside.allSatisfy { $0[2] > 150 && $0[0] < 80 } && outside.allSatisfy { $0[2] < 80 } && outside[0][0] > 150,
+                  "\(place) has the corner clip in the wrong place: inside \(inside), outside \(outside)")
+    }
+    _ = try await place(main, on: "v1")
+    try check(size() == [640, 360], "The first clip gave \(size())")
+    try await resize([1920, 1080])
+    let moved = try await place(corner, on: "v2")
+    _ = await model.sendEdit(["kind": "timeline_edit", "action": "clip_motion", "clip_id": moved.id,
+                              "motion": ["offset_x": 480.0, "offset_y": 270.0, "scale": 0.5]])
+    for (index, wanted) in [[1920, 1080], [3840, 2160], [1080, 1080], [1080, 1350], [1920, 1080]].enumerated() {
+        if size() != wanted { try await resize(wanted) }
+        try await wait("the player at \(wanted)", model) { !model.previewRebuilding && model.player?.currentItem?.videoComposition != nil }
+        let player = model.player!.currentItem!.videoComposition!.renderSize
+        try checkPicture(await renderTimelineStill(model.timeline!, at: 1, crop: nil, width: 640), "The player at \(wanted)")
+        let movie = root.appendingPathComponent("size \(index).mp4")
+        let xml = [ExportKind.xml, .resolve].map { ($0, root.appendingPathComponent("size \(index) \($0.rawValue).xml")) }
+        if let refused = model.runExports([(.mp4, movie)] + xml) { throw AppError("No export at \(wanted): \(refused)") }
+        try await wait("the export at \(wanted)", model) { !model.isExporting }
+        guard case .finished(let written, _) = model.exportResult, written.count == 3 else { throw AppError("The export at \(wanted) ended with \(String(describing: model.exportResult))") }
+        let asset = AVURLAsset(url: movie)
+        let picture = try await asset.loadTracks(withMediaType: .video)[0].load(.naturalSize)
+        try checkPicture(AVAssetImageGenerator(asset: asset).copyCGImage(at: CMTime(seconds: 1, preferredTimescale: 600), actualTime: nil), "The MP4 at \(wanted)")
+        let sizes = try xml.map { _, file -> [Int] in
+            let format = try XMLDocument(contentsOf: file).nodes(forXPath: "//sequence[1]/media/video/format/samplecharacteristics").first
+            return try ["width", "height"].compactMap { try format?.nodes(forXPath: $0).first?.stringValue.flatMap { Int($0) } }
+        }
+        try check([[Int(player.width), Int(player.height)], [Int(picture.width), Int(picture.height)]] + sizes == Array(repeating: wanted, count: 4),
+                  "At \(wanted) the player has \(player), the MP4 \(picture), the XML files \(sizes)")
+    }
+    model.undo()
+    try await wait("one undo to 4:5", model) { size() == [1080, 1350] && model.canEditTimeline }
+
+    let board = NSPasteboard.withUniqueName()
+    defer { board.releaseGlobally() }
+    model.selectTrackClip(model.timeline!.trackLayout!.clips.first { $0.trackId == "v2" }!)
+    model.copyClips(cutting: false, pasteboard: board)
+    try await wait("the copied clip", model) { board.data(forType: AppModel.clipPasteboardType) != nil && model.sequenceBlocker == nil }
+    guard let other = await model.createSequence("Square", ["width": 1080, "height": 1080]) else { throw AppError("No square sequence: \(model.errorMessage ?? "")") }
+    try await wait("the square sequence", model) { model.activeSequenceID == other && model.canEditTimeline && size() == [1080, 1080] }
+    _ = try await place(main, on: "v1")
+    model.playheadS = 0
+    model.pasteClips(inserting: false, pasteboard: board)
+    try await wait("the pasted clip", model) { model.timeline?.trackLayout?.clips.contains { $0.trackId == "v2" } == true && model.canEditTimeline }
+    try checkPicture(await renderTimelineStill(model.timeline!, at: 1, crop: nil, width: 640), "The pasted clip")
+    model.closeProject()
+    print("sizes: player, MP4, Premiere and Resolve agree at HD, 4K, square and 4:5; the corner clip stays, also when pasted")
 }
 
 private let lostClipStarts = ["holiday.mp4": 0.0, "beach.mp4": 3, "silent.mp4": 6, "music.caf": 9]

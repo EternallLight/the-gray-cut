@@ -285,6 +285,10 @@ def overlaps(a, b):
     return a['start_frame'] < b['start_frame'] + b['duration_frames'] and b['start_frame'] < a['start_frame'] + a['duration_frames']
 
 
+def is_size(value):
+    return isinstance(value, (list, tuple)) and len(value) == 2 and all(type(side) is int and side > 0 for side in value)
+
+
 def finite(value):
     try:
         return type(value) in (int, float) and math.isfinite(value)
@@ -411,11 +415,25 @@ def semantic_origin(clip):
                 origin_id=clip['origin_id'], span_id=clip.get('span_id'))
 
 
-def clipboard_snapshot(layout, identities, assets):
+def scale_positions(clips, old, new):
+    (x, x_base), (y, y_base) = zip(new, old)
+    scaled = []
+    for clip in clips:
+        if motion := clip.get('motion'):
+            clip = {**clip, 'motion': {**motion, 'offset_x': motion['offset_x'] * x / x_base, 'offset_y': motion['offset_y'] * y / y_base}}
+        if points := clip.get('keyframes', {}).get('position'):
+            points = [[at, px * x / x_base, py * y / y_base] for at, px, py in points]
+            clip = {**clip, 'keyframes': {**clip['keyframes'], 'position': points}}
+        scaled.append(clip)
+    return scaled
+
+
+def clipboard_snapshot(layout, identities, assets, frame_size=None):
     clips = deepcopy(resolve_clip_group(layout, identities))
     return dict(version=1, clips=clips,
                 tracks={c['track_id']: c['kind'] for c in clips},
-                fingerprints={c['asset_id']: assets[c['asset_id']].sha256 for c in clips})
+                fingerprints={c['asset_id']: assets[c['asset_id']].sha256 for c in clips},
+                **({'frame_size': list(frame_size)} if frame_size else {}))
 
 
 def validate_clipboard(snapshot, layout, assets, timebase=30, media=(), frame_size=None):
@@ -430,6 +448,12 @@ def validate_clipboard(snapshot, layout, assets, timebase=30, media=(), frame_si
             or any(lanes.get(identity) != kind for identity, kind in snapshot['tracks'].items())
             or snapshot['fingerprints'] != {c['asset_id']: assets[c['asset_id']].sha256 for c in clips}):
         raise ValueError('Clipboard sources or tracks changed')
+    copied_at = snapshot.get('frame_size')
+    if copied_at is not None:
+        if not is_size(copied_at):
+            raise ValueError('Invalid clipboard frame size')
+        from .export_xmeml import sequence_size
+        clips = scale_positions(clips, copied_at, sequence_size(assets, media, frame_size))
     validate_layout(dict(version=1, tracks=layout['tracks'], clips=clips), assets, timebase, media, frame_size)
     for clip in clips:
         if (clip['origin_kind'] not in {'segment', 'overlay', 'placed'} or not isinstance(clip['origin_id'], str)

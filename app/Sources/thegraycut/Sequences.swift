@@ -370,6 +370,8 @@ struct SequencePreset: Identifiable {
     static let all = [SequencePreset(id: "Wide 1080p", width: "1920", height: "1080"),
                       SequencePreset(id: "Wide 4K", width: "3840", height: "2160"),
                       SequencePreset(id: "Tall 1080 × 1920", width: "1080", height: "1920")]
+    static let blank = all + [SequencePreset(id: "Square 1080 × 1080", width: "1080", height: "1080"),
+                              SequencePreset(id: "4:5 1080 × 1350", width: "1080", height: "1350")]
 }
 
 struct NewSequenceSheet: View {
@@ -381,10 +383,13 @@ struct NewSequenceSheet: View {
     @State private var creating = false
     @State private var refused = false
 
+    private var tutorial: Bool { model.has("talking_head") }
+    private var presets: [SequencePreset] { tutorial ? SequencePreset.all : SequencePreset.blank }
+
     private var preset: Binding<String?> {
-        Binding(get: { SequencePreset.all.first { $0.width == width && $0.height == height }?.id },
+        Binding(get: { presets.first { $0.width == width && $0.height == height }?.id },
                 set: { id in
-                    guard let picked = SequencePreset.all.first(where: { $0.id == id }) else { return }
+                    guard let picked = presets.first(where: { $0.id == id }) else { return }
                     (width, height) = (picked.width, picked.height)
                 })
     }
@@ -394,7 +399,7 @@ struct NewSequenceSheet: View {
             Text("New Sequence").font(.system(size: 18, weight: .bold))
             TextField("Name", text: $name).textFieldStyle(GCFieldStyle())
             Picker("Preset", selection: preset) {
-                ForEach(SequencePreset.all) { Text($0.id).tag(Optional($0.id)) }
+                ForEach(presets) { Text($0.id).tag(Optional($0.id)) }
                 if preset.wrappedValue == nil { Text("Custom").tag(String?.none) }
             }
             HStack(spacing: 10) {
@@ -402,7 +407,8 @@ struct NewSequenceSheet: View {
                 Text("×").foregroundColor(GC.muted)
                 TextField("Height", text: $height).textFieldStyle(GCFieldStyle())
             }
-            Text("Wide sequences are 16:9 with even sides, from 640 × 360 to 3840 × 2160. Tall sequences are always 1080 × 1920.")
+            Text(tutorial ? "Wide sequences are 16:9 with even sides, from 640 × 360 to 3840 × 2160. Tall sequences are always 1080 × 1920."
+                 : "Use even numbers from 360 to 3840. One side must be 2160 or less.")
                 .font(.caption).foregroundColor(GC.muted).fixedSize(horizontal: false, vertical: true)
             if refused { ErrorNotice(inSheet: true) }
             HStack {

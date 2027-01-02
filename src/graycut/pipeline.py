@@ -33,7 +33,7 @@ from .rescue import rescue_uncovered
 from .scorer import ScorerWeights, ScoringContext
 from .script_norm import normalize_script, vocab_prompt
 from .settings import load as load_settings
-from .sequences import MAIN, stored_size
+from .sequences import MAIN, start_size, stored_size
 from .selection import enforce_source_order, select_weighted
 from .store import atomic_write, load_json
 from .trim import make_segments
@@ -424,7 +424,7 @@ def apply_project_edits(base, st: AlignState, project: str):
                       history.source_generation, st.corrected, st.tokens, st.script_sha,
                       initial_media=load_bin(project).entries, whole_bin=True, retain_orphaned_media=True,
                       attempts=st.attempts, trim_context=getattr(st, "ctx", None), graphics=load_facts(project),
-                      frame_size=stored_size(project, MAIN, ops))
+                      frame_size=start_size(project, MAIN, ops))
     state = replay_edits(base, ops, ctx)
     post, log, assets = state.segments, state.log, state.assets
     st.corrected = corrected_stream(ctx, state.corrections)

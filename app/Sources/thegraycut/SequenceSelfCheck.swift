@@ -472,6 +472,14 @@ func runSequenceSelfCheck() async -> Bool {
         func popup() -> NSPopUpButton? { controls(NSPopUpButton.self).first }
         check("the window suggests a name and the first preset's size",
               values() == ["Sequence 4", "1920", "1080"] && popup()?.itemTitles == SequencePreset.all.map(\.id), "\(values()) \(popup()?.itemTitles ?? [])")
+        model.template = ProjectTemplate(files: ["video", "audio"])
+        try await waitForSequence("the sizes of a Blank project") { popup()?.itemTitles == SequencePreset.blank.map(\.id) }
+        for preset in SequencePreset.blank.reversed() {
+            popup()?.menu?.performActionForItem(at: popup()!.indexOfItem(withTitle: preset.id))
+            try await waitForSequence("\(preset.id) fills the size in Blank") { values() == ["Sequence 4", preset.width, preset.height] }
+        }
+        model.template = nil
+        try await waitForSequence("the sizes of a tutorial") { popup()?.itemTitles == SequencePreset.all.map(\.id) }
         for preset in SequencePreset.all.reversed() {
             popup()?.menu?.performActionForItem(at: popup()!.indexOfItem(withTitle: preset.id))
             try await waitForSequence("\(preset.id) fills the size") { values() == ["Sequence 4", preset.width, preset.height] }
