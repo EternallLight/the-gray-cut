@@ -16,6 +16,7 @@ PER_SEQUENCE = ('edits.json', 'edits.required', 'edits.lock', 'history', 'transc
  COVERAGE, AI_RUNS, FEEDBACK, REVIEWED, QA_REPORT) = PER_SEQUENCE
 TALL = (1080, 1920)
 SIZE_RULE = 'Choose 1080 × 1920, or a 16:9 size from 640 × 360 to 3840 × 2160 with even sides.'
+FPS = {'num': 30, 'den': 1}
 DEFAULT = {'id': MAIN, 'name': 'Main', 'captions': {'on': False, 'style': 'default'}}
 
 
@@ -63,10 +64,16 @@ def _validate(entries, path):
         seen.add(ident)
         if ident == MAIN:
             if item is not entries[0] or 'width' in item or 'height' in item:
-                raise bad('main must come first and has no stored size')
+                raise bad('main must come first and keeps its size under "size"')
+            size = item.get('size')
+            if size is not None and (not isinstance(size, dict) or set(size) != {'width', 'height', 'step'} or any(
+                    type(value) is not int or value <= 0 for value in size.values())):
+                raise bad('the size of main must be a positive width, height and edit step')
         elif not re.fullmatch(r'[a-f0-9]{12}', ident) or any(
                 type(item.get(key)) is not int or item[key] <= 0 for key in ('width', 'height')):
             raise bad(f'sequence {ident} needs a valid id and a positive size')
+        if item.get('fps', FPS) != FPS:
+            raise bad(f'sequence {ident} has a frame rate other than 30')
         if not isinstance(item.get('name'), str) or not 1 <= len(item['name'].strip()) <= 100:
             raise bad(f'sequence {ident} needs a name of 1 to 100 characters')
         captions = item.get('captions')
@@ -86,6 +93,7 @@ def load_sequences(project):
 
 
 def save_sequences(project, entries):
+    entries = [{**item, 'fps': FPS} for item in entries]
     _validate(entries, _file(project))
     atomic_write(_file(project), {'schema_version': 1, 'sequences': entries})
 
@@ -95,6 +103,24 @@ def entry(project, sequence_id):
         if item['id'] == sequence_id:
             return item
     raise ValueError(f'No sequence {sequence_id} in this project')
+
+
+def stored_size(project, sequence, ops=None):
+    item = entry(project, sequence)
+    if sequence != MAIN:
+        return item['width'], item['height']
+    size = item.get('size')
+    if size is None:
+        return None
+    if ops is None:
+        from .edits import load_history
+        ops = load_history(project).active
+    return (size['width'], size['height']) if any(op['id'] == size['step'] for op in ops) else None
+
+
+def store_main_size(project, size, step):
+    first, *others = load_sequences(project)
+    save_sequences(project, [{**first, 'size': {'width': size[0], 'height': size[1], 'step': step}}, *others])
 
 
 def new_id():

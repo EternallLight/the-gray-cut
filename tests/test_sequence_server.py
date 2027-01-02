@@ -186,10 +186,10 @@ class SequenceServerTests(Fixture):
         opened, summary = self.ready()
         self.assertEqual((opened['sequence'], summary['sequence']), (MAIN, MAIN))
         self.assertEqual(self.timeline()['sequence'], MAIN)
+        self.assertFalse((self.project / 'sequences.json').exists())
         self.assertEqual(self.server.m_edits_apply({'kind': 'mark', 'seg_id': '0', 'mark': 'needs-review'})['sequence'], MAIN)
         listed = self.server.m_sequences_list({})
         self.assertEqual(([(s['id'], s['name']) for s in listed['sequences']], listed['open']), ([(MAIN, 'Main')], MAIN))
-        self.assertFalse((self.project / 'sequences.json').exists())
         self.assertFalse((self.project / 'sequences').exists())
 
     def edit_everything(self):

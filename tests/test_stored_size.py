@@ -7,6 +7,7 @@ from pathlib import Path
 
 from broll_fixtures import tiny_media
 from graycut import chat, template
+from graycut.sequences import MAIN
 from graycut.server import Server
 
 SIZES = {'big.mp4': (64, 36), 'small.mp4': (32, 18), 'phone.mp4': (36, 64)}
@@ -112,6 +113,30 @@ class StoredSizeTests(unittest.TestCase):
         self.open()
         self.place('small.mp4')
         self.assert_size('small.mp4')
+
+    def test_another_open_sequence_shows_the_size_of_the_first(self):
+        self.start()
+        self.add('small.mp4', 'phone.mp4')
+        self.place('phone.mp4')
+        other = self.server.m_sequences_create({'name': 'Other', 'width': 640, 'height': 360})['sequence']['id']
+        self.server.m_sequences_open({'id': other})
+        self.hide('phone.mp4')
+        self.assertEqual(self.label(), SIZES['phone.mp4'])
+        self.server.m_sequences_open({'id': MAIN})
+        self.server._move_history(-1)
+        self.server.m_sequences_open({'id': other})
+        self.assertEqual(self.label(), SIZES['small.mp4'])
+
+    def test_a_size_that_would_drop_an_old_edit_is_not_kept(self):
+        self.start()
+        self.add('small.mp4', 'big.mp4')
+        clip = self.place('small.mp4')
+        self.edit(action='clip_motion', clip_id=clip, motion={'offset_x': 8.0, 'offset_y': 0.0, 'scale': 6.0})
+        before = self.clips()
+        (self.project / 'sequences.json').unlink()
+        self.hide('small.mp4')
+        self.open()
+        self.assertEqual((self.label(), self.clips()), (SIZES['big.mp4'], before))
 
 
 if __name__ == '__main__':

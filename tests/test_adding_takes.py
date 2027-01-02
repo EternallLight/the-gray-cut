@@ -353,6 +353,29 @@ class SequenceSizeTests(ProjectSteps, unittest.TestCase):
         self.edit(action='place', asset_id=self.role('screencast'), track_id='v2', start_frame=400)
         self.assertEqual(self.exported(), (128, 72))
 
+    def test_an_edited_cut_keeps_its_size_when_the_take_changes(self):
+        self.open(takes=True)
+        media(self.root / '1.mp4', '64x36')
+        self.open(takes=True)
+        self.assertEqual(self.size(), (64, 36))
+        self.server.m_edits_apply({'kind': 'mark', 'span_id': 0, 'mark': 'needs-review'})
+        media(self.root / '1.mp4', '128x72')
+        self.open(takes=True)
+        video = self.root / 'out.mp4'
+        self.server._render({'out': str(video)})
+        drawn = external_asset(str(video))
+        self.assertEqual((self.size(), self.exported(), (drawn.width, drawn.height)), ((64, 36),) * 3)
+
+    def test_a_tutorial_filmed_upright_is_not_a_short(self):
+        media(self.root / '1.mp4', '1080x1920')
+        self.open(takes=True)
+        self.server.m_edits_apply({'kind': 'mark', 'span_id': 0, 'mark': 'needs-review'})
+        self.open(takes=True)
+        self.assertEqual(self.server._last.ctx.frame_size, (1080, 1920))
+        self.assertNotIn('tall', self.server.m_timeline_get({}))
+        self.assertNotIn('shorts_layout', self.server.m_sequences_list({})['sequences'][0])
+        self.assertEqual(self.server._export_refusals(self.server._last), {})
+
 
 if __name__ == '__main__':
     unittest.main()
