@@ -98,7 +98,7 @@
     {
       "span_id": 8,
       "asset_id": "2",
-      "source_in_s": 1.59,
+      "source_in_s": 1.257,
       "source_out_s": 3.88
     },
     {
@@ -176,7 +176,7 @@
     {
       "span_id": 21,
       "asset_id": "2",
-      "source_in_s": 97.2,
+      "source_in_s": 97.044,
       "source_out_s": 103.68
     },
     {
@@ -206,7 +206,7 @@
     {
       "span_id": 25,
       "asset_id": "3",
-      "source_in_s": 2.1,
+      "source_in_s": 1.887,
       "source_out_s": 6.28
     },
     {
@@ -254,13 +254,13 @@
     {
       "span_id": 32,
       "asset_id": "3",
-      "source_in_s": 77.64,
+      "source_in_s": 77.454,
       "source_out_s": 82.25
     },
     {
       "span_id": 33,
       "asset_id": "4",
-      "source_in_s": 6.19,
+      "source_in_s": 5.673,
       "source_out_s": 8.5
     },
     {
@@ -308,7 +308,7 @@
     {
       "span_id": 41,
       "asset_id": "4",
-      "source_in_s": 72.7,
+      "source_in_s": 72.501,
       "source_out_s": 75.16
     },
     {
@@ -458,7 +458,7 @@
     {
       "span_id": 66,
       "asset_id": "4",
-      "source_in_s": 208.84,
+      "source_in_s": 208.603,
       "source_out_s": 213.76
     },
     {
@@ -500,7 +500,7 @@
     {
       "span_id": 72,
       "asset_id": "4",
-      "source_in_s": 264.62,
+      "source_in_s": 264.4,
       "source_out_s": 266.39
     },
     {
@@ -518,7 +518,7 @@
     {
       "span_id": 75,
       "asset_id": "4",
-      "source_in_s": 283.68,
+      "source_in_s": 283.464,
       "source_out_s": 291.3
     },
     {
