@@ -1,0 +1,118 @@
+import io
+import shutil
+import tempfile
+import unittest
+import xml.etree.ElementTree as ET
+from pathlib import Path
+
+from broll_fixtures import tiny_media
+from graycut import chat, template
+from graycut.server import Server
+
+SIZES = {'big.mp4': (64, 36), 'small.mp4': (32, 18), 'phone.mp4': (36, 64)}
+
+
+class StoredSizeTests(unittest.TestCase):
+    def setUp(self):
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        self.root = Path(folder.name)
+
+    def start(self, blank=True):
+        self.project = self.root / ('blank' if blank else 'tutorial')
+        self.project.mkdir()
+        (self.project / 'project.json').write_text('{}')
+        if blank:
+            shutil.copy(template.FOLDER / 'blank.json', self.project / template.FILE)
+        self.role = {} if blank else {'role': 'screencast'}
+        self.open()
+
+    def open(self):
+        self.server = Server(io.StringIO())
+        self.server.m_project_open({'project': str(self.project), 'inputs': []})
+        self.server._align()
+
+    def add(self, *names):
+        for name in names:
+            path = tiny_media(self.root, name, size='x'.join(map(str, SIZES[name])))
+            self.server.m_media_add({'paths': [path], **self.role})
+
+    def entry(self, name):
+        return next(e for e in self.server._last.media.values() if e.asset.filename == name)
+
+    def edit(self, **op):
+        self.server.m_edits_apply({'kind': 'timeline_edit', **op})
+
+    def place(self, name, track='v2', at=0):
+        self.edit(action='place', asset_id=self.entry(name).asset.id, track_id=track, start_frame=at)
+        return next(c['id'] for c in self.clips() if (c['track_id'], c['start_frame']) == (track, at))
+
+    def hide(self, name):
+        self.server.m_media_hide({'media_id': self.entry(name).id})
+
+    def clips(self):
+        return self.server._last.layout['clips']
+
+    def label(self):
+        row = self.server.m_sequences_list({})['sequences'][0]
+        return row['width'], row['height']
+
+    def exported(self, **options):
+        out = self.root / 'out.xml'
+        self.server.m_export({'out_xml': str(out), **options})
+        size = ET.parse(out).getroot().find('sequence/media/video/format/samplecharacteristics')
+        return int(size.findtext('width')), int(size.findtext('height'))
+
+    def assert_size(self, name):
+        shown = self.server.m_timeline_get({})['sequence_format']
+        self.assertEqual({'player': (shown['width'], shown['height']), 'label': self.label(),
+                          'premiere': self.exported(track_export=True), 'resolve': self.exported(resolve=True),
+                          'chat': chat._size(self.server._last)},
+                         dict.fromkeys(('player', 'label', 'premiere', 'resolve', 'chat'), SIZES[name]))
+
+    def test_hiding_a_file_keeps_the_size_and_the_clips(self):
+        for blank in (True, False):
+            with self.subTest(blank=blank):
+                self.start(blank)
+                self.add('big.mp4', 'small.mp4')
+                clip = self.place('big.mp4')
+                self.place('small.mp4', at=90)
+                self.edit(action='clip_motion', clip_id=clip, motion={'offset_x': 16.0, 'offset_y': 0.0, 'scale': .5})
+                self.assert_size('big.mp4')
+                before = self.clips()
+                self.hide('big.mp4')
+                self.assert_size('big.mp4')
+                self.open()
+                self.assert_size('big.mp4')
+                self.add('phone.mp4')
+                self.add('big.mp4')
+                self.open()
+                self.assert_size('big.mp4')
+                self.assertEqual(self.clips(), before)
+
+    def test_the_first_clip_on_the_timeline_decides(self):
+        self.start()
+        self.add('small.mp4', 'phone.mp4', 'big.mp4')
+        steps = [dict(action='place', asset_id=self.entry(name).asset.id, track_id=track, start_frame=at)
+                 for name, track, at in (('phone.mp4', 'v2', 0), ('small.mp4', 'v1', 200), ('big.mp4', 'v1', 90))]
+        self.edit(action='batch', steps=steps)
+        self.assert_size('big.mp4')
+
+    def test_undoing_the_first_clip_gives_the_size_back(self):
+        self.start()
+        self.add('small.mp4', 'phone.mp4')
+        self.edit(action='add_track', track_kind='video', name='Extra')
+        self.place('phone.mp4')
+        self.assert_size('phone.mp4')
+        self.server._move_history(-1)
+        self.assertEqual(self.label(), SIZES['small.mp4'])
+        self.server._move_history(1)
+        self.assert_size('phone.mp4')
+        self.server._move_history(-1)
+        self.open()
+        self.place('small.mp4')
+        self.assert_size('small.mp4')
+
+
+if __name__ == '__main__':
+    unittest.main()
