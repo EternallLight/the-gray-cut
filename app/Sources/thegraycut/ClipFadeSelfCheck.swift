@@ -57,6 +57,36 @@ func runClipFadeSelfCheck(evidence: String) async -> Bool {
             let expected = Int(((alpha <= 0.0031308 ? 12.92*alpha : 1.055*pow(alpha, 1/2.4)-0.055)*255).rounded())
             try check(abs(actual-expected) <= 4, "Preview fade pixels differ: \(samples)")
         }
+        func smoothSteps(pictureRate: Int, speed: Double) async throws {
+            let name = "\(pictureRate)-pictures-speed-\(speed)"
+            let box = root.appendingPathComponent("box-\(pictureRate).mp4")
+            try generate(["-f", "lavfi", "-i", "color=c=black:s=160x90:r=\(pictureRate):d=2,drawbox=x=60:y=20:w=40:h=50:color=white:t=fill",
+                          "-c:v", "libx264", "-pix_fmt", "yuv420p", box.path], box)
+            var moving = clip
+            moving.durationFrames = 60
+            moving.sourceIn = Rational(num: 0, den: 60)
+            moving.sourceOut = Rational(num: Int(120*speed), den: 60)
+            moving.speed = speed
+            moving.opacity = 1
+            moving.videoFadeOutFrames = 0
+            moving.keyframePlan = KeyframePlan(scale: [[1, 1], [2, 3]])
+            var project = Timeline(timebase: 30, segments: [],
+                assets: ["white": AssetInfo(id: "white", path: box.path, filename: "box.mp4", width: 160, height: 90,
+                                            fps: Rational(num: pictureRate, den: 1), isVfr: false, hasAudio: false)],
+                sequenceFormat: timeline.sequenceFormat)
+            project.trackLayout = TrackLayout(version: 1, tracks: timeline.trackLayout!.tracks, clips: [moving])
+            let movie = root.appendingPathComponent("steps-\(name).mp4")
+            try await writeNativeMovie(project, to: movie)
+            let read = try readClipFrames(movie, Set(0...60))
+            let frames = read.keys.sorted().map { read[$0]! }
+            let levels = frames.map { $0.rgb(80, 45)[1] }
+            let widths = frames.map { frame in (0..<160).filter { frame.rgb($0, 45)[1] > 127 }.count }
+            let fade = Array(levels.prefix(30)), zoom = Array(widths.dropFirst(30))
+            print("steps \(name): fade \(Set(fade).count) \(fade), zoom \(Set(zoom).count) \(zoom)")
+            try check(levels.count == 60 && zip(fade, fade.dropFirst()).allSatisfy(<) && zip(zoom, zoom.dropFirst()).allSatisfy(<),
+                      "A fade or zoom stands still in the exported \(name) MP4")
+        }
+        for (pictureRate, speed) in [(30, 1.0), (30, 0.5), (2, 1.0)] { try await smoothSteps(pictureRate: pictureRate, speed: speed) }
         let transform = EffectTransform(scale: 1, centerX: 80, centerY: 45)
         clip.effectPlan = EffectPlan(conform: transform,
             zooms: [ZoomPlan(effectId: "zoom", status: "applied", rect: [0.25, 0.25, 0.5, 0.5], amount: 2,
