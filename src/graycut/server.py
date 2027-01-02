@@ -33,7 +33,7 @@ from functools import partial
 from pathlib import Path
 from types import SimpleNamespace
 
-from . import asr, captions, credentials, graphics_jobs, graphics_scenes, graphics_state, ingest, pacing, rescue, review, sequences
+from . import asr, captions, convert, credentials, graphics_jobs, graphics_scenes, graphics_state, ingest, pacing, rescue, review, sequences
 from .asr import DEFAULT_ENGINE, LOCAL_ENGINE, TURBO, EngineFailure
 from .autoscript import extra_line_notes
 from .broll_media import Bin, MediaEntry, _validate_membership, change_bin, load_bin, register_media, source_problem, visible_media
@@ -547,6 +547,8 @@ class Server:
             "lexicon.get": (self.m_lexicon_get, False),
             "lexicon.save": (self.m_lexicon_save, False),
             "export": (self.m_export, True),
+            "convert.plan": (self._plan_copies, True),
+            "convert.run": (self._make_copy, True),
             "shutdown": (self.m_shutdown, False),
         }
 
@@ -576,7 +578,7 @@ class Server:
     _REFUSED_WHILE_BUILDING = frozenset({"initialize", "project.open", "history.recover", "chat.send", "chat.reply", "chat.compact"})
 
     _CHAT_SAFE_JOBS = frozenset({"ai.details", "ai.providers", "ai.models", "ai.check", "render", "render.preflight", "qa.run",
-                                 "model.download", "media.prepare", "export", "footage.map"})
+                                 "model.download", "media.prepare", "export", "footage.map", "convert.plan", "convert.run"})
     _SHORT_BUILD_SAFE_JOBS = _CHAT_SAFE_JOBS - {"ai.check", "footage.map"}
     _SEQUENCE_SAFE_JOBS = frozenset({"media.prepare"})
     _EDITS_BESIDE_SAFE_JOBS = frozenset({"edits.apply", "edits.undo", "edits.undo_steps", "edits.redo",
@@ -1537,6 +1539,16 @@ class Server:
             # pool/download error — normalize it back to a clean CANCELLED response
             self._cancel.check()
             raise
+
+    def _plan_copies(self, p):
+        return convert.plan(p["paths"], self._cancel)
+
+    def _make_copy(self, p):
+        try:
+            return convert.run(p["path"], self._cancel, lambda fraction: self._notify("convert.progress", {"path": p["path"], "fraction": fraction}),
+                               slow=p.get("slow", False))
+        except convert.ConvertError as exc:
+            raise RpcError(INVALID_PARAMS, str(exc)) from exc
 
     def _model_download(self, p):
         # not in _MUTATORS: mutates only the HF cache, not the session/timeline

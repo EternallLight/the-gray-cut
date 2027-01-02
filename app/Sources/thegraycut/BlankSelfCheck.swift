@@ -511,6 +511,17 @@ private func checkUnplayableFiles(in root: URL, clips: (holiday: URL, beach: URL
     try await wait("the undo", model) { placed(model) == cut && model.canEditTimeline && !model.previewRebuilding }
     try seen()
     model.closeProject()
+    struct Copy: Decodable { let path: String; let made: Bool }
+    let converter = EngineClient()
+    defer { converter.terminate() }
+    try converter.start()
+    for name in unplayable {
+        let copy = try await converter.call("convert.run", ["path": root.appendingPathComponent(name).path], as: Copy.self)
+        let pictures = AVAssetImageGenerator(asset: AVURLAsset(url: URL(fileURLWithPath: copy.path)))
+        pictures.requestedTimeToleranceBefore = .zero
+        pictures.requestedTimeToleranceAfter = .zero
+        try check(try copy.made && lit(pictures.copyCGImage(at: CMTime(value: 3, timescale: 2), actualTime: nil)), "The Mac cannot read the copy of \(name)")
+    }
     print("unplayable files: \(unplayable.joined(separator: ", ")) are black with sound and warnings")
 }
 

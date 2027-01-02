@@ -40,22 +40,23 @@ def _sha256(path: Path, cancel=None) -> str:
     return h.hexdigest()
 
 
-def _probe_data(path: Path, cancel=None) -> dict:
-    command = ["ffprobe", "-v", "error", "-show_streams", "-show_format", "-of", "json", str(path)]
+def _read(command: list[str], cancel=None) -> str:
     if cancel is None:
-        out = subprocess.run(command, capture_output=True, text=True, check=True, timeout=60).stdout
-    else:
-        with tempfile.TemporaryFile(mode="w+") as output, tempfile.TemporaryFile(mode="w+") as errors:
-            try:
-                cancel.run(command, stdout=output, stderr=errors)
-            except subprocess.CalledProcessError as exc:
-                output.seek(0)
-                errors.seek(0)
-                exc.stdout, exc.stderr = output.read(), errors.read()
-                raise
+        return subprocess.run(command, capture_output=True, text=True, check=True, timeout=60).stdout
+    with tempfile.TemporaryFile(mode="w+") as output, tempfile.TemporaryFile(mode="w+") as errors:
+        try:
+            cancel.run(command, stdout=output, stderr=errors)
+        except subprocess.CalledProcessError as exc:
             output.seek(0)
-            out = output.read()
-    return json.loads(out)
+            errors.seek(0)
+            exc.stdout, exc.stderr = output.read(), errors.read()
+            raise
+        output.seek(0)
+        return output.read()
+
+
+def _probe_data(path: Path, cancel=None) -> dict:
+    return json.loads(_read(["ffprobe", "-v", "error", "-show_streams", "-show_format", "-of", "json", str(path)], cancel))
 
 
 def _probe(path: Path, cancel=None) -> dict:
