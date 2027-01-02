@@ -3761,7 +3761,7 @@ extension AppModel {
     }
 
     func editSelectedOverlay(key: String) -> Bool {
-        guard sidePanel == .clip, brollOverlaySelection.count == 1, let clip = selectedOverlay else { return false }
+        guard brollOverlaySelection.count == 1, let clip = selectedOverlay else { return false }
         guard brollMutationCount == 0 else { return true }
         switch key {
         case "t":
@@ -3784,13 +3784,17 @@ extension AppModel {
         } ?? false
     }
 
+    func adjacentTrackClip(_ step: Int) -> TrackClip? {
+        guard let clip = selectedTrackClip else { return playingTrackClip }
+        let lane = (timeline?.trackLayout?.clips ?? []).filter { $0.trackId == clip.trackId }.sorted { ($0.startFrame, $0.id) < ($1.startFrame, $1.id) }
+        guard let index = lane.firstIndex(where: { $0.id == clip.id }), lane.indices.contains(index+step) else { return nil }
+        return lane[index+step]
+    }
+
     func selectAdjacentClip(_ step: Int) {
         guard let tl = timeline else { return }
-        if let layout = tl.trackLayout {
-            if let clip = selectedTrackClip {
-                let lane = layout.clips.filter { $0.trackId == clip.trackId }.sorted { ($0.startFrame, $0.id) < ($1.startFrame, $1.id) }
-                if let index = lane.firstIndex(where: { $0.id == clip.id }), lane.indices.contains(index+step) { selectTrackClip(lane[index+step]) }
-            } else if let clip = playingTrackClip { selectTrackClip(clip) }
+        if tl.trackLayout != nil {
+            if let clip = adjacentTrackClip(step) { selectTrackClip(clip) }
             return
         }
         if let clip = selectedOverlay {

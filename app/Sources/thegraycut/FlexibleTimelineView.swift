@@ -1788,7 +1788,7 @@ private struct FlexibleClipView: View, Equatable {
             Button("Split at playhead") { select(); model.splitAtPlayhead() }
             Button(clip.linkId == nil ? "Link audio and video" : "Unlink audio and video") { model.toggleTrackClipLink(clip) }
             if clip.kind == "audio" {
-                Button(clip.suppressed ? "Enable source audio" : "Disable source audio") { model.editTracks(["action": "audio_enabled", "clip_id": clip.id, "enabled": clip.suppressed]) }
+                Button(clip.suppressed ? "Enable source audio" : "Disable source audio") { model.toggleSourceAudio(clip) }
             }
             if clip.originKind == "overlay" {
                 Button("Properties") { if let overlay = model.timeline?.overlays.first(where: { $0.id == clip.originId }) { model.openClipPanel(overlay) } }

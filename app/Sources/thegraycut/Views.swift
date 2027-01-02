@@ -2788,7 +2788,7 @@ struct ShortcutKeys: NSViewRepresentable {
                 if model.renamingTrackID != nil { model.renamingTrackID = nil }
                 else if model.toast != nil { model.toast = nil }
                 else { model.clearSelection() }
-            case "t", "[", "]": if !model.editSelectedOverlay(key: event.charactersIgnoringModifiers ?? "") { return event }
+            case "t", "[", "]": if model.sidePanel != .clip || !model.editSelectedOverlay(key: event.charactersIgnoringModifiers ?? "") { return event }
             default: return event
             }
             return nil
