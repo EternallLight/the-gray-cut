@@ -7,7 +7,7 @@ from test_sequence_server import Fixture
 from graycut.edits import save_history
 from graycut.sequences import MAIN
 from graycut.server import RpcError
-from graycut.words import CorrectedWord
+from graycut.words import _word
 
 
 class WordFixCase(Fixture):
@@ -26,9 +26,8 @@ class WordFixCase(Fixture):
             span = by_id[clip.span_id]
             tokens = st.tokens[span.lo:span.hi]
             step = 2 / len(tokens)
-            words += [CorrectedWord(token.idx, aid, span.span_id, clip.source_in_s + i * step,
-                                    clip.source_in_s + (i + 1) * step, span.text[token.char_lo:token.char_hi],
-                                    token.char_lo, token.char_hi) for i, token in enumerate(tokens)]
+            words += [_word(token, span, aid, clip.source_in_s + i * step, clip.source_in_s + (i + 1) * step)
+                      for i, token in enumerate(tokens)]
         st.corrected = {aid: words}
         return st, base, by_id, a, b
 
@@ -194,6 +193,27 @@ class ScriptSignTests(WordFixCase):
                 line, edited = self.lines()[0], self.script_line(0)
                 self.undo()
                 self.assertEqual((line, edited), (text, script))
+
+    def test_a_hidden_sign_or_hyphen_leaves_with_its_word(self):
+        for script, line, text, edited in (
+                ('We hit 50% of users.', 'We hit 50 of users.', 'We hit half of users.', None),
+                ('We hit 50% of users.', 'We hit 50 of users.', 'We hit 50 percent of users.', None),
+                ('We use C++ daily.', 'We use C daily.', 'We use Rust daily.', None),
+                ('Use A & B now.', 'Use A B now.', 'Use A and B now.', None),
+                ('We saw (maybe) two cats.', 'We saw maybe) two cats.', 'We saw three cats.', None),
+                ('It is a one-time fix.', 'It is a one time fix.', 'It is a one big fix.', None),
+                ('We run grill-me-codex now.', 'We run grill me codex now.', 'We run grill me codec now.', None),
+                ('The sign-in page opens.', 'The sign in page opens.', 'The sign in panel opens.',
+                 'The sign-in panel opens.')):
+            with self.subTest(text=text):
+                self.script.write_text(script)
+                self.ready()
+                self.assertEqual(self.lines(), [line])
+                result = self.correct(0, text)
+                shown = ' '.join(cue_words(result['timeline']))
+                read = self.lines(), self.script_line(0), shown
+                self.undo()
+                self.assertEqual(read, ([text], edited or text, edited or text))
 
     def test_a_fix_beside_a_dash_keeps_the_dash_and_survives_a_cut_there(self):
         self.correct(1, 'It walked slowly.')

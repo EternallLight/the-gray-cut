@@ -40,17 +40,24 @@ def correction_words(words, correction):
             and correction['source_start'] <= w.start and w.end <= correction['source_end']]
 
 
+DASHES = ('-', '–', '—')
+
+
 def changed_words(ctx, cue, words, text, corrections):
     heard = [w.original_words or (w,) for w in words]
     scripted = {(w.idx, w.start): w for w in ctx.corrected[cue['asset_id']]} if cue['scripted'] else {}
 
-    def typed_gap(right):
+    def takes_gap(right, edge_changed):
         if not scripted:
             return False
         before, after = heard[right - 1][-1], heard[right][0]
         gap = ctx.span_by_id[cue['span_id']].text[scripted[before.idx, before.start].char_hi:
                                                   scripted[after.idx, after.start].char_lo]
-        return any(part in ' '.join(new[i:j]) for part in gap.split())
+        if gap.startswith('-'):
+            return True
+        if gap.strip() in DASHES:
+            return edge_changed and any(dash in word for word in new[i:j] for dash in DASHES)
+        return edge_changed and bool(gap.strip())
 
     shown, new = [w.text.split() for w in words], text.split()
     a, b, i, j = 0, len(words), 0, len(new)
@@ -66,10 +73,12 @@ def changed_words(ctx, cue, words, text, corrections):
         hi = max((w.idx + 1 for w in chosen), default=0)
         touched = [c for c in corrections if c['word_lo'] < hi and lo < c['word_hi']]
         empty = a == b or i == j
-        if a > 0 and (empty or any(c['word_lo'] < lo for c in touched) or typed_gap(a)):
+        if a > 0 and (empty or any(c['word_lo'] < lo for c in touched)
+                      or takes_gap(a, new[i:j][:len(shown[a])] != shown[a])):
             a -= 1
             i -= len(shown[a])
-        elif b < len(words) and (empty or any(c['word_hi'] > hi for c in touched) or typed_gap(b)):
+        elif b < len(words) and (empty or any(c['word_hi'] > hi for c in touched)
+                                  or takes_gap(b, new[i:j][-len(shown[b - 1]):] != shown[b - 1])):
             j += len(shown[b])
             b += 1
         else:
