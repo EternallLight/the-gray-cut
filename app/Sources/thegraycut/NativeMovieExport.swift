@@ -3,7 +3,13 @@ import Darwin
 import Foundation
 
 extension Timeline {
-    var usesNativeMP4: Bool { greenScreen != nil || exportRefusals["mp4"] != nil || !overlays.isEmpty || !insets.isEmpty }
+    var usesNativeMP4: Bool { greenScreen != nil || exportRefusals["mp4"] != nil || !overlays.isEmpty || !insets.isEmpty || hasHDRTake }
+
+    private var hasHDRTake: Bool {
+        Set(segments.compactMap { assets[$0.assetId]?.path }).contains {
+            hasHDR(PreviewAssetCache.shared.asset($0))
+        }
+    }
 
     var movieAssetIDs: Set<String> {
         guard let layout = trackLayout else { return Set(segments.map(\.assetId) + overlays.filter(\.visible).map(\.assetId)) }

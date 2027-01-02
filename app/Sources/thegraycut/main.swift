@@ -111,6 +111,10 @@ if let i = arguments.firstIndex(of: "--clip-fade-selfcheck"), i+1 < arguments.co
     Task { @MainActor in exit(await runClipFadeSelfCheck(evidence: arguments[i+1]) ? 0 : 1) }
     RunLoop.main.run()
 }
+if let i = arguments.firstIndex(of: "--hdr-color-selfcheck"), i+1 < arguments.count {
+    Task { @MainActor in exit(await runHDRColorSelfCheck(evidence: arguments[i+1]) ? 0 : 1) }
+    RunLoop.main.run()
+}
 if arguments.contains("--edit-pipeline-selfcheck") {
     Task { @MainActor in exit(await runEditPipelineSelfCheck() ? 0 : 1) }
     RunLoop.main.run()

@@ -262,7 +262,7 @@ func buildTrackComposition(_ timeline: Timeline, layout: TrackLayout, soloed: Se
     video.colorYCbCrMatrix = AVVideoYCbCrMatrix_ITU_R_709_2
     video.renderSize = size
     video.frameDuration = CMTime(value: 1, timescale: rate)
-    video.customVideoCompositorClass = InsetVideoCompositor.self
+    video.customVideoCompositorClass = hasHDR(composition) ? HDRInsetVideoCompositor.self : InsetVideoCompositor.self
     let cardWidth = max(2, (size.width*260/1920).rounded())
     var configuration = InsetVideoConfiguration(v1TrackID: layers.first?.trackID ?? kCMPersistentTrackID_Invalid,
         overlayTrackID: nil, v1Windows: [], overlayWindows: [], insetWindows: [], renderSize: size,
