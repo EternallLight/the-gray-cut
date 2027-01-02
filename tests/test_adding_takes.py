@@ -377,6 +377,32 @@ class SequenceSizeTests(ProjectSteps, unittest.TestCase):
         self.open(takes=True)
         self.assertEqual((self.size(), self.exported()), ((640, 360),) * 2)
 
+    def test_a_picked_size_leaves_the_project_as_new_for_the_first_cut(self):
+        for pick, undone in ((None, False), ((1280, 720), False), ((1280, 720), True)):
+            with self.subTest(pick=pick, undone=undone):
+                self.setUp()
+                for name in ('scene-01.mp4', '1.mp4', 'intro.mp4'):
+                    media(self.root / name, '640x360')
+                self.open(media=[('scene-01.mp4', 'motion_graphics'), ('intro.mp4', 'intro')])
+                if pick:
+                    self.server.m_sequences_update({'id': MAIN, 'width': pick[0], 'height': pick[1]})
+                if undone:
+                    self.server._move_history(-1)
+                graphic, intro = self.role('motion_graphics'), self.role('intro')
+                self.open(takes=True)
+                used = {c['asset_id'] for c in self.server._track_layout(self.server._last)['clips']}
+                self.assertEqual(({graphic, intro} <= used, self.size()), (True, (640, 360) if undone or not pick else pick))
+
+    def test_a_picked_size_does_not_block_the_ai_edit_or_opening_without_the_script(self):
+        media(self.root / '1.mp4', '640x360')
+        self.open(takes=True)
+        self.server.m_sequences_update({'id': MAIN, 'width': 1280, 'height': 720})
+        with patch('graycut.source.prepare_sources', side_effect=InterruptedError), self.assertRaises(InterruptedError):
+            self.server._prepare_ai({})
+        with patch('graycut.server.first_cut_had_script', return_value=True):
+            self.server.m_project_open({'project': str(self.project), 'inputs': [str(self.root / '1.mp4')]})
+        self.assertEqual(self.server._stored_size(), (1280, 720))
+
     def test_an_edited_cut_keeps_its_size_when_the_take_changes(self):
         self.open(takes=True)
         media(self.root / '1.mp4', '64x36')

@@ -1090,6 +1090,10 @@ class EditHistory:
                 "can_redo": self.cursor < len(self.ops)}
 
 
+def only_resizes(ops):
+    return all(op['kind'] == 'resize' for op in ops)
+
+
 def _validate_history(data):
     if not isinstance(data, dict):
         raise HistoryError("Edit history must be an object")
@@ -1291,10 +1295,11 @@ def save_history(project, history, expected_revision, sequence=MAIN):
             raise HistoryError("An established source generation cannot change underneath its edit history")
         if current.ops == history.ops and abs(current.cursor - history.cursor) > 1:
             raise HistoryError("Undo and redo move one operation at a time")
+        added = history.ops[current.cursor:]
         if current.ops and history.ops != current.ops and (
-            len(history.ops) != current.cursor + 1 or history.ops[:-1] != current.ops[:current.cursor]
-            or history.ops[-1]["id"] != current.next_id or history.cursor != len(history.ops)
-            or history.next_id != current.next_id + 1
+            not added or len(added) > 1 and not only_resizes(current.ops) or history.ops[:current.cursor] != current.ops[:current.cursor]
+            or [op["id"] for op in added] != list(range(current.next_id, current.next_id + len(added)))
+            or history.cursor != len(history.ops) or history.next_id != current.next_id + len(added)
         ):
             raise HistoryError("Existing history operations are immutable; append or move the cursor")
         if history != current:

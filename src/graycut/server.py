@@ -45,7 +45,7 @@ from .broll_timeline import OVERLAY_KINDS, props
 from .cancel import CancelToken, Cancelled
 from .motion_graphics import load_facts
 from .edits import (EditContext, EditHistory, HistoryError, ReplayState, check_script_corrections, extra_line_op,
-                    load_history, replay_edits, replay_media, save_history, sequence_start_op, stamp_take, validate_group)
+                    load_history, only_resizes, replay_edits, replay_media, save_history, sequence_start_op, stamp_take, validate_group)
 from .export_otio import write_otio
 from .export_safety import validate_export_paths
 from .export_srt import (SubtitleStyle, chapter_starts, srt_text, write_chapters, write_transcript_srt, write_transcript_txt,
@@ -1091,7 +1091,7 @@ class Server:
         if retell is not None and not isinstance(retell, dict):
             raise RpcError(INVALID_PARAMS, "retell must be an object with a provider and a model")
         retold = Path(project) / RETOLD_MD
-        lost_script = (not script and inputs and history.active and not history.source_generation
+        lost_script = (not script and inputs and not only_resizes(history.active) and not history.source_generation
                        and first_cut_had_script(project))
         if lost_script and not ((Path(project) / AUTOSCRIPT_MD).exists() or _provenance_path(project).exists()):
             raise RpcError(INVALID_PARAMS, "This project was cut with a script, but it is opening without one. "
@@ -1226,7 +1226,7 @@ class Server:
         else:
             if getattr(s, "retell", None) is not None:
                 retold = Path(s.project) / RETOLD_MD
-                if retold.exists() and (saved_segments(s.project) or s.history.active):
+                if retold.exists() and (saved_segments(s.project) or not only_resizes(s.history.active)):
                     s.script = str(retold)
                 else:
                     from .source import _prepare_in_process
@@ -1279,7 +1279,7 @@ class Server:
         section_document = self._section_document()
         first_cut = first and bool(state.segments) and not history.source_generation and saved_cut_is_empty(s.project)
         for entry in visible_media(state.media, s.bin).values():
-            if not first or section_document is not None or history.ops and not first_cut or entry.role != 'intro':
+            if not first or section_document is not None or not (first_cut or only_resizes(history.ops)) or entry.role != 'intro':
                 continue
             placed = any(op.get('kind') == 'intro_place' and op.get('media_id') == entry.id
                          for op in history.ops)
@@ -1300,7 +1300,7 @@ class Server:
                 state = trial
                 break
         graphics = [entry.asset for entry in visible_media(ctx.initial_media, s.bin).values() if entry.role == 'motion_graphics']
-        if first and not s.history.ops and state.segments and graphics:
+        if first and only_resizes(s.history.ops) and state.segments and graphics:
             from .motion_graphics import read_setup_files, scene_clips
             scenes = read_setup_files(asset.path for asset in graphics)
             clips = scene_clips(scenes, {asset.path: asset for asset in graphics}, history.next_id, TIMEBASE,
@@ -1379,7 +1379,7 @@ class Server:
             return self._align()
         if len(load_sequences(s.project)) > 1:
             raise RpcError(INVALID_EDIT, "The AI edit cannot start once this project has more than one sequence.")
-        if s.history.ops:
+        if not only_resizes(s.history.ops):
             raise RpcError(INVALID_EDIT, "Start raw AI editing in a new project to preserve this edit history")
         model = s.model if self._engine == LOCAL_ENGINE or s.model != TURBO else None
         generation = prepare_sources(s.inputs, s.project, self._engine, model,
