@@ -138,11 +138,11 @@ private func checkSwitchedOffSound(root: URL) async throws {
     print("PASS  switched-off sound is not prepared; switching it on while playing prepares it once and playback resumes")
 }
 
-private func mixedSamples(_ asset: AVAsset, _ mix: AVAudioMix?, from start: Int = 0, frames: Int = 90) throws -> [Float] {
+private func mixedSamples(_ asset: AVAsset, _ mix: AVAudioMix?, from start: Int = 0, frames: Int = 90, channels: Int = 1) throws -> [Float] {
     let reader = try AVAssetReader(asset: asset)
     reader.timeRange = CMTimeRange(start: CMTime(value: Int64(start), timescale: 30), duration: CMTime(value: Int64(frames), timescale: 30))
     let output = AVAssetReaderAudioMixOutput(audioTracks: (asset as SyncTrackAccess).tracks(withMediaType: .audio),
-        audioSettings: [AVFormatIDKey: kAudioFormatLinearPCM, AVSampleRateKey: 48000, AVNumberOfChannelsKey: 1,
+        audioSettings: [AVFormatIDKey: kAudioFormatLinearPCM, AVSampleRateKey: 48000, AVNumberOfChannelsKey: channels,
                         AVLinearPCMBitDepthKey: 32, AVLinearPCMIsFloatKey: true, AVLinearPCMIsNonInterleaved: false])
     output.audioMix = mix
     try check(reader.canAdd(output), "cannot read mixed audio")
@@ -251,6 +251,88 @@ private func checkExportedGain(root: URL) async throws {
     try check(abs(difference) < 0.1, "the exported movie is \(difference) dB away from the preview")
 }
 
+private func checkClipSound(root: URL) async throws {
+    let source = root.appendingPathComponent("clip-sound.wav")
+    try generate(["-f", "lavfi", "-i", "aevalsrc=0.2*sin(2*PI*1000*t):s=48000:d=9", "-c:a", "pcm_s16le", source.path], source)
+    func sound(_ track: String, _ start: Int, _ frames: Int, _ gainDb: Double? = nil, in fadeIn: Int? = nil, out fadeOut: Int? = nil,
+               from: Int = 0, automatic: Int = 0, speed: Double = 1) -> TrackClip {
+        var clip = soundClip(on: track, start: start, frames: frames, from: from, fadeIn: automatic, fadeOut: automatic)
+        clip.gainDb = gainDb
+        clip.soundFadeInFrames = fadeIn
+        clip.soundFadeOutFrames = fadeOut
+        clip.speed = speed
+        clip.sourceOut = Rational(num: from+Int(Double(frames)*speed), den: 30)
+        return clip
+    }
+    let gains = ["a1": 0.0, "a2": 0, "a3": 6, "a4": 0, "a5": 0]
+    let parts: [(name: String, clips: [TrackClip])] = [
+        ("touching clips at 0 and -12 dB", [sound("a1", 0, 60, 0), sound("a1", 60, 50, -12), sound("a1", 740, 40, 0, in: 20), sound("a1", 780, 40, -12, from: 40)]),
+        ("own 1 s fade-in and 3 s fade-out", [sound("a2", 120, 180, in: 30, out: 90, automatic: 3)]),
+        ("track +6 dB with clips at 0, +9 and -20 dB", [sound("a3", 300, 60), sound("a3", 360, 60, 9), sound("a3", 420, 60, -20)]),
+        ("sped-up clip at -6 dB with fades", [sound("a4", 480, 120, -6, in: 30, out: 30, speed: 1.5)]),
+        ("only the tiny automatic fade", [sound("a5", 600, 60, 0, in: 0, out: 0, automatic: 3)]),
+        ("own fade-out beside the automatic fade-in", [sound("a5", 660, 60, out: 30, automatic: 3)]),
+        ("clip at +4 dB on a 0 dB track", [sound("a5", 820, 40, 4)]),
+    ]
+    let clips = parts.flatMap(\.clips)
+    let timeline = soundTimeline(gains.keys.sorted().map { TimelineTrack(id: $0, kind: "audio", name: $0, muted: false, gainDb: gains[$0]!) },
+                                 clips, source: source, boosted: try gained(source, 12))
+    let built = try buildTrackComposition(timeline, layout: timeline.trackLayout!)
+    let frames = clips.map { $0.startFrame+$0.durationFrames }.max()!
+    let window = 960, full = try level(mixedSamples(AVURLAsset(url: source), nil, channels: 2))
+    func decibels(_ samples: [Float]) -> [Double] {
+        stride(from: 0, to: samples.count-window+1, by: window).map { 20*log10(max(1e-6, level(Array(samples[$0..<$0+window]))/full)) }
+    }
+    // AVFoundation plays stretched sound about 4 ms late.
+    let stretchLag = 0.12
+    func wanted(_ clip: TrackClip, _ frame: Double) -> Double {
+        let (fadeIn, fadeOut) = clip.soundFades, at = frame-Double(clip.startFrame)-(clip.speed == 1 ? 0 : stretchLag)
+        func share(_ position: Double, _ fade: Int) -> Double {
+            fade > 0 && position < Double(fade) ? (pow(position/Double(fade), 2)+pow(0.3/Double(fade), 2)/12).squareRoot() : 1
+        }
+        let share = min(share(at, fadeIn), share(Double(clip.durationFrames)-at, fadeOut))
+        return min(12, gains[clip.trackId]!+(clip.gainDb ?? 0))+20*log10(max(share, 1e-6))
+    }
+    let settleFrames = 0.022*30
+    func errors(_ got: [Double]) -> [Double] {
+        parts.map { part in
+            part.clips.flatMap { clip in
+                got.indices.compactMap { index -> Double? in
+                    let frame = (Double(index)+0.5)*0.3, loud = gains[clip.trackId]!+(clip.gainDb ?? 0)
+                    guard frame-0.15 > Double(clip.startFrame)+settleFrames, frame+0.149 < Double(clip.startFrame+clip.durationFrames),
+                          wanted(clip, frame) > min(12, loud)-26 else { return nil }
+                    return abs(got[index]-wanted(clip, frame))
+                }
+            }.max() ?? .infinity
+        }
+    }
+    // Time stretching comes out louder in about one run of twenty.
+    func measure(_ render: (Int) async throws -> [Float]) async throws -> (levels: [Double], misses: [Double]) {
+        var levels: [Double] = []
+        for attempt in 0..<3 {
+            levels = decibels(try await render(attempt))
+            if errors(levels)[3] < 0.1 { break }
+        }
+        return (levels, errors(levels))
+    }
+    let (played, misses) = try await measure { _ in try mixedSamples(built.comp, built.audio, frames: frames, channels: 2) }
+    let (exported, movieMisses) = try await measure { attempt in
+        let movie = root.appendingPathComponent("clip-sound-\(attempt).mp4")
+        try await writeNativeMovie(timeline, to: movie)
+        return try mixedSamples(AVURLAsset(url: movie), nil, frames: frames, channels: 2)
+    }
+    for (index, part) in parts.enumerated() {
+        print(String(format: "AUDIO  %@: largest error %.3f dB in the player, %.3f dB in the movie", part.name, misses[index], movieMisses[index]))
+    }
+    let burst = [played, exported].map { $0[1000..<1600].max()! > 12.1 }
+    print(String(format: "AUDIO  loudest 10 ms on the +6 dB track: %.2f dB in the player, %.2f dB in the movie", played[1000..<1600].max()!, exported[1000..<1600].max()!))
+    print(String(format: "AUDIO  tiny fade: %.1f dB in the first 10 ms, %.2f dB after 100 ms", played[2000], played[2011]))
+    try check(misses.allSatisfy { $0 < 0.1 }, "a clip volume or fade is wrong in the player")
+    try check(movieMisses.allSatisfy { $0 < 0.1 }, "a clip volume or fade is wrong in the movie")
+    try check(burst == [false, false], "a cut between clips of different volume bursts above +12 dB")
+    try check(played[2000] < -20, "a clip without its own fade lost the tiny automatic fade")
+}
+
 @MainActor
 func runTrackMixSelfCheck(evidence: String) async -> Bool {
     do {
@@ -339,6 +421,7 @@ func runTrackMixSelfCheck(evidence: String) async -> Bool {
 
         try checkGainSamples(root: root)
         try await checkExportedGain(root: root)
+        try await checkClipSound(root: root)
 
         let model = AppModel()
         defer { model.teardown() }
@@ -470,9 +553,50 @@ func runTrackMixSelfCheck(evidence: String) async -> Bool {
         try check(player.pauses == pauses && !model.previewRebuilding, "a gain change forgot the prepared audio")
         changed[1] = TimelineTrack(id: "a1", kind: "audio", name: "Voice", muted: false, gainDb: 0)
         timeline.trackLayout?.tracks = changed
+        let beforeZero = item.audioMix!
         await model.applyInsetTimeline(timeline)
-        try check(player.currentItem?.asset !== composition && model.errorMessage == nil, "removing positive gain kept boosted prepared audio")
-        print("PASS  playing solo, mute, and negative gain keep the composition; rendered audio levels and fades match; positive gain rebuilds only when it crosses 0 dB")
+        try unchanged(beforeZero)
+        try check(abs(try volumes(0.5)[0]-Float(pow(10, -12.0/20))) < 0.0001, "0 dB was not applied to the louder copies")
+        func editClip(_ id: String, _ settings: [String: Any], revision: Int, change: (inout TrackClip) -> Void) async throws {
+            change(&timeline.trackLayout!.clips[clips.firstIndex { $0.id == id }!])
+            let data = try editReply(timeline, revision: revision)
+            model.engine = EngineClient(requestHandler: { method, params in
+                switch method {
+                case "edits.apply": return data
+                case "audio.prepare": return try await preparing.call(method, params)
+                default: return try refreshReply(method)
+                }
+            })
+            await model.editTracks(settings.merging(["action": "clip_sound", "clip_id": id]) { a, _ in a })?.value
+            try check(model.editRevision == revision && model.errorMessage == nil, "clip sound edit failed: \(model.errorMessage ?? "no reply")")
+        }
+        for (revision, id, gain) in [(7, "a1-0", -6.0), (8, "a1-0", 4), (9, "a2-0", -6)] {
+            let previous = item.audioMix!
+            try await editClip(id, ["gain_db": gain], revision: revision) { $0.gainDb = gain }
+            try unchanged(previous)
+            let volume = try volumes(0.5)[id == "a1-0" ? 0 : 1]
+            try check(abs(volume-Float(pow(10, (gain-(id == "a1-0" ? 12 : 0))/20))) < 0.0001, "clip gain \(gain) dB was not applied")
+        }
+        let beforeFade = item.audioMix!
+        try await editClip("a2-0", ["sound_fade_in_frames": 20], revision: 10) { $0.soundFadeInFrames = 20 }
+        try unchanged(beforeFade)
+        try check(item.audioMix!.inputParameters[1].getVolumeRamp(for: CMTime(value: 1, timescale: 30), startVolume: &start, endVolume: &end, timeRange: &ramp)
+                  && start == 0 && ramp.duration == CMTime(value: 20, timescale: 30), "the clip fade did not reach the player")
+        try await editClip("a2-0", ["gain_db": 5], revision: 11) { $0.gainDb = 5 }
+        try check(player.currentItem !== item, "a clip above 0 dB did not get louder copies")
+        item = player.currentItem!
+        composition = item.asset
+        pauses = player.pauses
+        for _ in 0..<500 where player.timeControlStatus != .playing { try await Task.sleep(nanoseconds: 10_000_000) }
+        let beforeQuiet = item.audioMix!
+        try await editClip("a2-0", ["gain_db": -3], revision: 12) { $0.gainDb = -3 }
+        try check(player.currentItem === item && item.audioMix !== beforeQuiet && abs(try volumes(0.8)[1]-Float(pow(10, -15.0/20))) < 0.0001,
+                  "a clip back below 0 dB rebuilt the player or got the wrong level")
+        model.engine = preparing
+        model.prepareShownAudio()
+        for _ in 0..<20 { await Task.yield() }
+        try check(!model.previewRebuilding, "a quieter clip forgot the louder copies")
+        print("PASS  playing solo, mute, and gain keep the composition; rendered audio levels and fades match; the player is rebuilt only when louder copies are made")
         try await checkSwitchedOffSound(root: root)
         return true
     } catch {

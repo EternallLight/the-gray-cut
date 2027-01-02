@@ -23,7 +23,7 @@ from .tall import (CARD, FACE_CARD_LAYOUT, FACE_REST, FRAME, SHORTS_LAYOUTS, are
                    png_size, premiere_values, scaled_point, scaled_rect, screencast_placement,
                    talking_head_placement, with_motion)
 from .timeutil import frames
-from .tracks import validate_layout, opacity_keys, keyed
+from .tracks import SOUND_FADES, keyed, opacity_keys, sound_fades, validate_layout
 
 SCALE = "filter/effect[effectid='basic']/parameter[parameterid='scale']"
 
@@ -142,7 +142,11 @@ def write_tracks(layout, segments, assets, path, effect_media=(), cancel=None, l
                         ET.SubElement(clip, key).text = str(value)
                     if kind == 'audio':
                         _audio_file(clip, replace(asset, id='audio-'+asset.id), defined)
-                        _audio_level(clip, track['gain_db'], lo, hi, (component['audio_fade_in_frames'], component['audio_fade_out_frames']) if 'audio_fade_in_frames' in component else source_fades.get(component['origin_id']))
+                        fades = ((component['audio_fade_in_frames'], component.get('audio_fade_out_frames', 0)) if 'audio_fade_in_frames' in component
+                                 else source_fades.get(component['origin_id']))
+                        own = [component.get(key, 0) for key in SOUND_FADES]
+                        gain_db = min(12, track['gain_db']+component.get('gain_db', 0))
+                        _audio_level(clip, gain_db, lo, hi, sound_fades(component, fades or (0, 0)) if any(own) else fades, own)
                     else:
                         _file_el(clip, replace(asset, id='source-'+asset.id), defined)
                         ET.SubElement(clip, 'compositemode').text = 'normal'
@@ -595,7 +599,14 @@ def _opening_zoom(clip, kit) -> bool:
     return True
 
 
-def _audio_level(clip, gain_db, lo, hi, fades):
+def _fade_marks(count, curved):
+    marks = [count] if count else []
+    while curved and marks[-1] > max(1, count/30):
+        marks.append(min(marks[-1]-1, math.ceil(marks[-1]/1.8)))
+    return marks
+
+
+def _audio_level(clip, gain_db, lo, hi, fades, own=(0, 0)):
     effect = ET.SubElement(ET.SubElement(clip, 'filter'), 'effect')
     for key, value in [('name', 'Audio Levels'), ('effectid', 'audiolevels'), ('effectcategory', 'audiolevels'), ('effecttype', 'audiolevels'), ('mediatype', 'audio')]:
         ET.SubElement(effect, key).text = value
@@ -609,5 +620,6 @@ def _audio_level(clip, gain_db, lo, hi, fades):
     ET.SubElement(parameter, 'value').text = f'{level:.15g}'
     if fades is not None:
         fade_in, fade_out = fades
-        keys = [(lo, 0 if fade_in else level), (lo+fade_in, level), (hi-fade_out, level), (hi, 0 if fade_out else level)]
-        _keyframes(parameter, sorted(dict(keys).items()))
+        keys = {lo: 0 if fade_in else level, **{lo+n: level*(n/fade_in) for n in _fade_marks(fade_in, own[0])},
+                **{hi-n: level*(n/fade_out) for n in _fade_marks(fade_out, own[1])}, hi: 0 if fade_out else level}
+        _keyframes(parameter, sorted(keys.items()))

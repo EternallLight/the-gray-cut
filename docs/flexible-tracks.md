@@ -53,9 +53,15 @@ its words at its own position.
 
 Each audio track stores mute and a finite gain from −60 to +12 dB. Positive gain
 uses one cached float copy at +12 dB, and the playback mix turns it down to the
-chosen gain. Only a change that crosses 0 dB rebuilds the preview. Attenuation and
-mute use the playback mix. A replacement preview pauses playback while rebuilding
+chosen gain. The preview is rebuilt only when a track first needs louder copies.
+Attenuation and mute use the playback mix. A replacement preview pauses playback while rebuilding
 and rejects obsolete results. Waveforms use the existing asynchronous source cache.
+
+`clip_sound` sets the sound of one audio clip: `gain_db` from −60 to +12 dB, and
+`sound_fade_in_frames` and `sound_fade_out_frames`, which together fit in the clip.
+Values left out of the edit stay as they are. Track gain and clip gain add up and
+stop at +12 dB. An own fade replaces the tiny automatic fade on its side, and 0
+brings the automatic one back. A cut inside the clip drops the fade at the cut.
 
 ## Highlights and export
 
@@ -68,7 +74,8 @@ regions; hidden highlights cannot create bright openings or outlines. Yellow
 treatment and glow use the same visibility masks and existing animation timing.
 
 Premiere XML preserves source tracks and separate audio clips. Volume effects and
-disabled audio tracks carry the mix without flattening audio. XML links original
+disabled audio tracks carry the mix without flattening audio. An own sound fade
+becomes a few level keys that follow the straight fade of the movie. XML links original
 video and audio files, preserving their mono or stereo channels and sample rates.
 Stereo narration stays stereo in XML; the preview mixes narration to mono.
 Talking-head insets use nested sequences and source crop and motion instructions.
@@ -127,7 +134,7 @@ UserDefaults domain.
   audio preparation cases, including refresh order and superseded previews.
 - `./app/.build/debug/thegraycut --track-mix-selfcheck <evidence>` generates its
   own media and checks playing solo, mute, gain, rendered audio levels, fades,
-  composition reuse and the rebuild when gain crosses 0 dB. The evidence directory is
+  composition reuse and the rebuild when a track needs louder copies. The evidence directory is
   required; omitting it prints usage to stderr and exits with status 2 without opening the app.
 - `./app/.build/debug/thegraycut --track-look-selfcheck <evidence>` checks the
   native timeline and Clip panel with synthetic tracks.

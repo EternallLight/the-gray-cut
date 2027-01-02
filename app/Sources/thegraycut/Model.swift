@@ -1760,7 +1760,7 @@ final class AppModel: ObservableObject {
         player?.pause()
         removeObserver()
         if !soloTrackIDs.isEmpty, let item = trackPreviewItem, let tl = trackPreviewTimeline, let layout = tl.trackLayout {
-            item.audioMix = buildTrackAudioMix(layout, timebase: tl.timebase, trackIDs: previewAudioTrackIDs, soloed: [])
+            item.audioMix = buildTrackAudioMix(layout, timebase: tl.timebase, trackIDs: previewAudioTrackIDs, louder: tl.louderTracks, soloed: [])
         }
         return SequenceSnapshot(
             engine: engine, player: player, timeline: timeline, spans: spans, summary: summary, autoScript: autoScript,
@@ -2521,7 +2521,7 @@ final class AppModel: ObservableObject {
         let ids = Dictionary(uniqueKeysWithValues: zip(tracks, item.audioMix?.inputParameters ?? []).map { ($0.id, $1.trackID) })
         let video = item.videoComposition
         if let layout = tl.trackLayout {
-            item.audioMix = buildTrackAudioMix(layout, timebase: tl.timebase, trackIDs: ids, soloed: soloTrackIDs)
+            item.audioMix = buildTrackAudioMix(layout, timebase: tl.timebase, trackIDs: ids, louder: tl.louderTracks, soloed: soloTrackIDs)
         }
         return SequencePreview(timeline: tl, item: item, owner: owner, video: video, sources: built.sources, audioTrackIDs: ids,
                                captionStyle: built.captionStyle, greenScreen: built.greenScreen)
@@ -2530,17 +2530,18 @@ final class AppModel: ObservableObject {
     private func replaceTrackMix(_ tl: Timeline) -> Bool {
         guard !previewRebuilding, trackPreviewGreenScreen == currentGreenScreen, let item = player?.currentItem, item === trackPreviewItem,
               let previous = trackPreviewTimeline, let old = previous.trackLayout, let layout = tl.trackLayout,
-              old.clips == layout.clips, old.version == layout.version, old.tracks.count == layout.tracks.count,
+              old.clips.count == layout.clips.count, zip(old.clips, layout.clips).allSatisfy({ $0.sameExceptSound($1) }),
+              layout.louderTracks.isSubset(of: previous.louderTracks), old.version == layout.version, old.tracks.count == layout.tracks.count,
               zip(old.tracks, layout.tracks).allSatisfy({ before, after in
-                  before.id == after.id && before.kind == after.kind && before.visible == after.visible &&
-                  (before.kind != "audio" || before.preparedGainDb == after.preparedGainDb)
+                  before.id == after.id && before.kind == after.kind && before.visible == after.visible
               }), previous.timebase == tl.timebase, previous.totalSeconds == tl.totalSeconds,
               previous.sequenceFormat.width == tl.sequenceFormat.width, previous.sequenceFormat.height == tl.sequenceFormat.height,
               previous.sequenceFormat.fps == tl.sequenceFormat.fps, previous.insets == tl.insets, previous.insetCrops == tl.insetCrops,
               previous.tall == tl.tall, previous.captions == tl.captions, layout.clips.allSatisfy({ previous.assets[$0.assetId]?.path == tl.assets[$0.assetId]?.path && previous.assets[$0.assetId]?.problem == tl.assets[$0.assetId]?.problem }) else { return false }
-        item.audioMix = buildTrackAudioMix(layout, timebase: tl.timebase, trackIDs: previewAudioTrackIDs, soloed: soloTrackIDs)
+        item.audioMix = buildTrackAudioMix(layout, timebase: tl.timebase, trackIDs: previewAudioTrackIDs, louder: previous.louderTracks, soloed: soloTrackIDs)
         trackPreviewTimeline = tl
         trackPreviewTimeline?.audioPaths = tl.audioPaths ?? previous.audioPaths
+        trackPreviewTimeline?.louder = previous.louderTracks
         return true
     }
 
@@ -2572,6 +2573,7 @@ final class AppModel: ObservableObject {
         trackPreviewVideo = item.videoComposition
         var remembered = tl
         remembered.audioPaths = tl.audioPaths ?? previous.audioPaths
+        remembered.louder = previous.louder
         trackPreviewTimeline = remembered
         lastRebuildMs = nil
         if player?.rate == 0 { requestSeek(min(playheadS, tl.totalSeconds)) }
@@ -2699,9 +2701,9 @@ final class AppModel: ObservableObject {
         guard let layout = timeline.trackLayout else {
             return timeline.segments.allSatisfy { timeline.audioPaths?[$0.assetId]?[$0.kind] != nil }
         }
-        let tracks = Dictionary(uniqueKeysWithValues: layout.tracks.map { ($0.id, $0) })
+        let louder = timeline.louderTracks
         return layout.enabledAudioClips.allSatisfy { clip in
-            timeline.assets[clip.assetId]?.problem != nil || timeline.audioPaths?[clip.assetId]?[tracks[clip.trackId]?.audioKey(clip) ?? clip.audioPolicy] != nil
+            timeline.assets[clip.assetId]?.problem != nil || timeline.audioPaths?[clip.assetId]?[clip.audioKey(louder: louder.contains(clip.trackId))] != nil
         }
     }
 

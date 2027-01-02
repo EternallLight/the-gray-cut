@@ -10,14 +10,9 @@ struct TimelineTrack: Codable, Identifiable, Equatable {
     var visible = true
     var locked = false
     var required = false
-
-    var preparedGainDb: Double { gainDb > 0 ? 12 : 0 }
-    var mixVolume: Float { Float(pow(10, (gainDb-preparedGainDb)/20)) }
-
-    func audioKey(_ clip: TrackClip) -> String {
-        preparedGainDb > 0 ? clip.audioPolicy+String(format: "@%.6f", preparedGainDb) : clip.audioPolicy
-    }
 }
+
+let louderCopyGainDb = 12.0
 
 struct TrackClip: Codable, Identifiable, Equatable {
     var id: String
@@ -39,6 +34,9 @@ struct TrackClip: Codable, Identifiable, Equatable {
     var suppressed: Bool
     var audioFadeInFrames: Int?
     var audioFadeOutFrames: Int?
+    var gainDb: Double?
+    var soundFadeInFrames: Int?
+    var soundFadeOutFrames: Int?
     var videoFadeInFrames: Int?
     var videoFadeOutFrames: Int?
     var effectPlan: EffectPlan?
@@ -48,6 +46,22 @@ struct TrackClip: Codable, Identifiable, Equatable {
     var provenance: ClipProvenance?
     var effects: [OverlayEffect]?
     var audioPolicy: String { ["speech", "external"].contains(policy) ? policy : "source" }
+
+    var soundFades: (fadeIn: Int, fadeOut: Int) {
+        let first = soundFadeInFrames ?? 0, last = soundFadeOutFrames ?? 0
+        return (first > 0 ? first : min(durationFrames/2, audioFadeInFrames ?? 0, durationFrames-last),
+                last > 0 ? last : min(durationFrames/2, audioFadeOutFrames ?? 0, durationFrames-first))
+    }
+
+    func audioKey(louder: Bool) -> String { louder ? audioPolicy+String(format: "@%.6f", louderCopyGainDb) : audioPolicy }
+
+    func sameExceptSound(_ other: TrackClip) -> Bool {
+        var matching = self
+        matching.gainDb = other.gainDb
+        matching.soundFadeInFrames = other.soundFadeInFrames
+        matching.soundFadeOutFrames = other.soundFadeOutFrames
+        return matching == other
+    }
 }
 
 struct KeyframePlan: Codable, Equatable {
@@ -84,6 +98,11 @@ struct TrackLayout: Codable, Equatable {
     var clips: [TrackClip]
 
     var enabledAudioClips: [TrackClip] { clips.filter { $0.kind == "audio" && !$0.suppressed } }
+
+    var louderTracks: Set<String> {
+        let gains = Dictionary(uniqueKeysWithValues: tracks.map { ($0.id, $0.gainDb) })
+        return Set(enabledAudioClips.filter { (gains[$0.trackId] ?? 0)+($0.gainDb ?? 0) > 0 }.map(\.trackId))
+    }
 }
 
 struct TrackRenderLayer {
@@ -109,7 +128,7 @@ final class PreviewAssetCache: @unchecked Sendable {
     }
 }
 
-func buildTrackAudioMix(_ layout: TrackLayout, timebase: Int, trackIDs: [String: CMPersistentTrackID], soloed: Set<String> = []) -> AVMutableAudioMix {
+func buildTrackAudioMix(_ layout: TrackLayout, timebase: Int, trackIDs: [String: CMPersistentTrackID], louder: Set<String>, soloed: Set<String> = []) -> AVMutableAudioMix {
     let audioTracks = layout.tracks.filter { $0.kind == "audio" }
     let soloAudio = soloed.intersection(audioTracks.map(\.id))
     let audio = AVMutableAudioMix()
@@ -118,16 +137,24 @@ func buildTrackAudioMix(_ layout: TrackLayout, timebase: Int, trackIDs: [String:
         let mix = AVMutableAudioMixInputParameters()
         mix.trackID = id
         let silenced = track.muted || !soloAudio.isEmpty && !soloAudio.contains(track.id)
-        let gain = silenced ? Float(0) : track.mixVolume
-        mix.setVolume(gain, at: .zero)
-        for clip in layout.clips.filter({ $0.trackId == track.id && $0.visible && !$0.suppressed }).sorted(by: { $0.startFrame < $1.startFrame }) {
+        func level(_ clipGainDb: Double) -> Float {
+            silenced ? 0 : Float(pow(10, (min(louderCopyGainDb, track.gainDb+clipGainDb)-(louder.contains(track.id) ? louderCopyGainDb : 0))/20))
+        }
+        mix.setVolume(level(0), at: .zero)
+        let clips = layout.clips.filter { $0.trackId == track.id && $0.visible && !$0.suppressed }.sorted { $0.startFrame < $1.startFrame }
+        for (index, clip) in clips.enumerated() {
+            let gain = level(clip.gainDb ?? 0), fades = clip.soundFades
             let start = CMTime(value: Int64(clip.startFrame), timescale: Int32(timebase))
             let end = CMTime(value: Int64(clip.startFrame+clip.durationFrames), timescale: Int32(timebase))
-            let fadeIn = CMTime(value: Int64(min(clip.durationFrames/2, clip.audioFadeInFrames ?? 0)), timescale: Int32(timebase))
-            let fadeOut = CMTime(value: Int64(min(clip.durationFrames/2, clip.audioFadeOutFrames ?? 0)), timescale: Int32(timebase))
+            let fadeIn = CMTime(value: Int64(fades.fadeIn), timescale: Int32(timebase)), fadeOut = CMTime(value: Int64(fades.fadeOut), timescale: Int32(timebase))
             mix.setVolume(gain, at: start)
             if fadeIn > .zero { mix.setVolumeRamp(fromStartVolume: 0, toEndVolume: gain, timeRange: CMTimeRange(start: start, duration: fadeIn)) }
-            if fadeOut > .zero { mix.setVolumeRamp(fromStartVolume: gain, toEndVolume: 0, timeRange: CMTimeRange(start: end-fadeOut, duration: fadeOut)) }
+            if fadeOut > .zero {
+                mix.setVolumeRamp(fromStartVolume: gain, toEndVolume: 0, timeRange: CMTimeRange(start: end-fadeOut, duration: fadeOut))
+            } else if index+1 < clips.count, level(clips[index+1].gainDb ?? 0) != gain {
+                // Volume slides between points, so hold it until the cut.
+                mix.setVolume(gain, at: end-CMTime(value: 1, timescale: 48000))
+            }
         }
         return mix
     }
@@ -176,6 +203,7 @@ func tallWindows(_ clip: TrackClip, tall: TallFacts, input: AVAssetTrack, placed
 
 func buildTrackComposition(_ timeline: Timeline, layout: TrackLayout, soloed: Set<String> = [], cache: PreviewAssetCache = .shared, live: LivePictureGate? = nil, allowMissingAudio: Bool = false, skipLostFiles: Bool = false) throws -> BuiltPreview {
     var greenScreen = GreenScreenPreparation(timeline.greenScreen)
+    let louder = timeline.louder ?? layout.louderTracks
     let composition = AVMutableComposition()
     let rate = Int32(timeline.timebase)
     let size = CGSize(width: timeline.sequenceFormat.width, height: timeline.sequenceFormat.height)
@@ -205,7 +233,7 @@ func buildTrackComposition(_ timeline: Timeline, layout: TrackLayout, soloed: Se
             if track.kind == "audio" {
                 let origin = cache.asset(info.path)
                 sources[ObjectIdentifier(origin)] = origin
-                guard let prepared = timeline.audioPaths?[clip.assetId]?[track.audioKey(clip)] else {
+                guard let prepared = timeline.audioPaths?[clip.assetId]?[clip.audioKey(louder: louder.contains(track.id))] else {
                     if allowMissingAudio { continue }
                     throw AppError("Audio is not prepared for \(info.filename)")
                 }
@@ -273,6 +301,6 @@ func buildTrackComposition(_ timeline: Timeline, layout: TrackLayout, soloed: Se
     configuration.captions = captionTrack(timeline, style: captionStyle)
     video.instructions = [InsetVideoInstruction(configuration: configuration, range: CMTimeRange(start: .zero, duration: end))]
     return BuiltPreview(comp: composition, video: video,
-                        audio: buildTrackAudioMix(layout, timebase: timeline.timebase, trackIDs: audioTrackIDs, soloed: soloed),
+                        audio: buildTrackAudioMix(layout, timebase: timeline.timebase, trackIDs: audioTrackIDs, louder: louder, soloed: soloed),
                         sources: Array(sources.values), captionStyle: captionStyle, greenScreen: timeline.greenScreen)
 }

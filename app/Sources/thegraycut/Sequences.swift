@@ -264,6 +264,8 @@ extension AppModel {
         var a = a, b = b
         a?.audioPaths = nil
         b?.audioPaths = nil
+        a?.louder = nil
+        b?.louder = nil
         return a == b
     }
 
