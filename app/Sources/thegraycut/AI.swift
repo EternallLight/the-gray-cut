@@ -1289,7 +1289,7 @@ struct TranscriptPanel: View {
 
     private func edit(_ cue: TranscriptCue) {
         guard cue.canEdit else { return }
-        model.player?.pause()
+        model.pausePlayback()
         text = cue.text
         editing = cue
         cueFocused = true

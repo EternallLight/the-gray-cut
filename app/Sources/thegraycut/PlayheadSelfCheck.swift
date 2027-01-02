@@ -339,7 +339,12 @@ private func checkTimelineEnds(_ timeline: Timeline, check: (Bool, String) -> Vo
     try await plays("a part after the end", from: 1)
     try await stops("a part after the end", at: 1.3)
 
-    model.showSequence(model.captureSequence())
+    try await runOut()
+    space()
+    let hidden = model.captureSequence()
+    try await Task.sleep(nanoseconds: 500_000_000)
+    check(player.rate == 0, "A hidden sequence started playing")
+    model.showSequence(hidden)
     try await runOut()
     space()
     try await plays("Space at the end of a sequence shown again", from: 0)
@@ -374,6 +379,12 @@ private func checkTimelineEnds(_ timeline: Timeline, check: (Bool, String) -> Vo
     seen = []
     space()
     try await plays("Space right after an edit at the end", from: 0)
+
+    try await runOut(2)
+    space()
+    model.teardown()
+    try await Task.sleep(nanoseconds: 500_000_000)
+    check(player.rate == 0, "A closed project started playing")
 
     var empty = timeline
     empty.trackLayout!.clips = []

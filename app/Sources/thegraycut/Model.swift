@@ -1758,7 +1758,7 @@ final class AppModel: ObservableObject {
 
     func captureSequence() -> SequenceSnapshot {
         applyGen += 1
-        player?.pause()
+        pausePlayback()
         removeObserver()
         if !soloTrackIDs.isEmpty, let item = trackPreviewItem, let tl = trackPreviewTimeline, let layout = tl.trackLayout {
             item.audioMix = buildTrackAudioMix(layout, timebase: tl.timebase, trackIDs: previewAudioTrackIDs, soloed: [])
@@ -1837,8 +1837,7 @@ final class AppModel: ObservableObject {
     }
 
     func resetSequenceTransients() {
-        player?.pause()
-        isPlaying = false
+        pausePlayback()
         feedbackDraft = nil
         landingClips = []
         clearSelection(); soloTrackIDs = []; renamingTrackID = nil; trackRevealID = nil; trackDropTarget = nil
@@ -3484,7 +3483,7 @@ final class AppModel: ObservableObject {
         forgetSequences()
         resetBrollState()
         removeObserver()
-        player?.pause()
+        pausePlayback()
         engine?.terminate()
         engine = nil
     }
