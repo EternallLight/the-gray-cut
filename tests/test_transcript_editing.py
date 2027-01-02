@@ -142,8 +142,8 @@ class TranscriptEditingTests(unittest.TestCase):
         with patch('graycut.server.build_segments', side_effect=build):
             server._align()
             cue = server.m_transcript_get({})['cues'][0]
-            server.m_transcript_correct({'id': cue['id'], 'revision': server._session.history.revision, 'text': 'Claude Code.'})
-            self.assertEqual(server.m_transcript_get({})['cues'][0]['text'], 'Claude Code.')
+            server.m_transcript_correct({'id': cue['id'], 'revision': server._session.history.revision, 'text': 'Cloud Coder.'})
+            self.assertEqual(server.m_transcript_get({})['cues'][0]['text'], 'Cloud Coder.')
             history = load_history(server._session.project)
             accepted = server._last
             paths = [Path(server._session.project) / name for name in ('transcript.edited.md', 'script.edited.md', 'timeline.json')]
@@ -158,10 +158,10 @@ class TranscriptEditingTests(unittest.TestCase):
             self.assertIs(server._last, accepted)
             self.assertEqual([path.read_bytes() for path in paths], originals)
             self.assertEqual(load_history(server._session.project), history)
-            self.assertEqual(server.m_transcript_get({})['cues'][0]['text'], 'Claude Code.')
+            self.assertEqual(server.m_transcript_get({})['cues'][0]['text'], 'Cloud Coder.')
             server._session.vocabulary = ()
             server._align()
-            self.assertEqual(server.m_transcript_get({})['cues'][0]['text'], 'Claude Code.')
+            self.assertEqual(server.m_transcript_get({})['cues'][0]['text'], 'Cloud Coder.')
 
 
 
