@@ -231,6 +231,24 @@ func runLookStillSelfCheck(folder: String) async -> Bool {
                   && zip(pushedPixel, changedPixel).allSatisfy { abs($0 - $1) <= 8 },
                   "the waiting still shows the pushed revision: \(pushedPixel) and \(changedPixel)")
 
+        var deleted = layout, soundOnly = layout, hidden = layout
+        deleted.clips = []
+        soundOnly.clips = [sound]
+        for index in 0...1 { hidden.tracks[index].visible = false }
+        for (name, bare) in [("no clips", deleted), ("only sound", soundOnly), ("hidden video tracks", hidden)] {
+            try push(model.editRevision + 1, layout: bare)
+            _ = try request(name, revision: model.editRevision + 1)
+            let refused = try await reply(name, within: .seconds(5))
+            try check(refused["error"] as? String == "There is no picture on the timeline.", "\(name): the chat hears that there is no picture")
+            let empty = await TimelineStills.shared.image(model: model, seconds: 1.2, width: 640)
+            try check(empty == nil, "\(name): the small picture is empty")
+            try push(model.editRevision + 1, layout: layout)
+            let back = try request("\(name) undone", revision: model.editRevision + 1)
+            let returned = try await reply("\(name) undone", within: .seconds(5))
+            let tile = await TimelineStills.shared.image(model: model, seconds: 1.2, width: 640)
+            try check(returned["path"] as? String == back.path && tile != nil, "\(name): the picture is back after the edit is undone")
+        }
+
         _ = try request("old", revision: model.editRevision - 1)
         let old = try await reply("old", within: .seconds(1))
         let moved = "The timeline changed again before the picture was made."

@@ -1726,14 +1726,23 @@ class Server:
             raise RpcError(INVALID_EDIT, "This cue is no longer on the timeline")
         if cue.get('estimated'):
             raise RpcError(INVALID_EDIT, "Estimated cues cannot be corrected; add talking-head takes first")
-        from .transcript import correction_words
+        from .transcript import changed_words, correction_words
+        text = p.get("text")
+        if isinstance(text, str) and text.strip():
+            transcript = self._transcript(last)
+            words = [transcript.origins[id(w)] for w in transcript.words
+                     if w["seg_id"] == cue["seg_id"] and cue["start_ms"] <= w["start_ms"] < cue["end_ms"]]
+            # Two reads of one script sentence share its edited text.
+            earlier = [c for c in last.corrections if cue["scripted"] or c["asset_id"] == cue["asset_id"]]
+            cue = {**cue, **changed_words(last.ctx, cue, words, text, earlier)}
+            text = cue["text"]
         if cue["scripted"]:
             originals = correction_words(last.ctx.corrected[cue["asset_id"]], cue)
         else:
             originals = last.st.spoken_by_asset[cue["asset_id"]][cue["word_lo"]:cue["word_hi"]]
         correction = {key: cue[key] for key in ("asset_id", "word_lo", "word_hi", "scripted",
                                                 "source_start", "source_end")}
-        correction.update(text=p.get("text"), original=" ".join(w.text.strip() for w in originals),
+        correction.update(text=text, original=" ".join(w.text.strip() for w in originals),
                           reason="Manual cue correction")
         if cue["scripted"]:
             correction["script_sha"] = last.ctx.script_sha
