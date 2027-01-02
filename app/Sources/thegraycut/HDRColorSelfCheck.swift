@@ -11,6 +11,8 @@ func runHDRColorSelfCheck(evidence: String) async -> Bool {
         try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
         let patches = [[0, 0, 0], [226, 138, 52], [48, 112, 192], [128, 128, 128], [255, 255, 255], [255, 255, 255]]
         let normalShown = [[0, 0, 0], [229, 149, 58], [55, 123, 200], [139, 139, 139], [255, 255, 255], [255, 255, 255]]
+        let hdrShown = [[0, 0, 0], [220, 134, 50], [48, 112, 192], [128, 128, 128], [231, 231, 231], [255, 255, 255]]
+        let brightShown = [[241, 241, 241], [247, 247, 247], [252, 252, 252], [155, 195, 249], [251, 190, 118], [227, 182, 150]]
         func planes(_ names: [String], _ codes: [[Int]]) -> String {
             zip(names, codes).map { name, values in
                 let width = name == "cb" || name == "cr" ? 80 : 160
@@ -26,8 +28,10 @@ func runHDRColorSelfCheck(evidence: String) async -> Bool {
         let hevc = ["-c:v", "libx265", "-crf", "5", "-tag:v", "hvc1", "-x265-params"]
         let rgb = "format=gbrp,geq="+planes(["r", "g", "b"], (0..<3).map { c in patches.map { $0[c] } })+",scale=out_color_matrix=bt709:out_range=tv"
         let normal = ("bt709", "bt709", "bt709")
-        let hlg = [[64, 512, 512], [540, 372, 589], [417, 638, 462], [476, 512, 512], [721, 512, 512], [852, 512, 512]]
-        let pq = [[64, 512, 512], [471, 445, 547], [408, 566, 488], [439, 512, 512], [573, 512, 512], [708, 512, 512]]
+        let hlg = [[64, 512, 512], [540, 372, 589], [417, 638, 462], [476, 512, 512], [721, 512, 512], [940, 512, 512]]
+        let pq = [[64, 512, 512], [471, 445, 547], [408, 566, 488], [439, 512, 512], [573, 512, 512], [723, 512, 512]]
+        let hlgBright = [[776, 512, 512], [832, 512, 512], [892, 512, 512], [771, 561, 489], [808, 425, 549], [642, 466, 541]]
+        let pqBright = [[609, 512, 512], [647, 512, 512], [689, 512, 512], [606, 540, 499], [631, 465, 533], [525, 491, 526]]
         func hdr(_ name: String, _ codes: [[Int]], _ curve: String) throws -> URL {
             try movie(name, "format=yuv420p10le,geq="+planes(["lum", "cb", "cr"], (0..<3).map { c in codes.map { $0[c] } })
                           + ",setparams=color_primaries=bt2020:color_trc=\(curve):colorspace=bt2020nc",
@@ -64,15 +68,21 @@ func runHDRColorSelfCheck(evidence: String) async -> Bool {
             let built = try buildTrackComposition(value, layout: value.trackLayout!)
             return try colors(built.comp, built.video)
         }
+        func half(_ shown: Int) -> Int {
+            let value = Double(shown)/255, light = (value <= 0.04045 ? value/12.92 : pow((value+0.055)/1.055, 2.4))/2
+            return Int((255*(light <= 0.0031308 ? light*12.92 : 1.055*pow(light, 1/2.4)-0.055)).rounded())
+        }
         func near(_ actual: [[Int]], _ expected: [[Int]]) -> Bool {
             zip(actual.joined(), expected.joined()).allSatisfy { abs($0-$1) <= 3 }
         }
         var failures: [String] = []
-        for (name, source, isHDR) in [
-            ("normal 8-bit", try movie("normal8.mp4", rgb+",format=yuv420p", normal, ["-c:v", "libx264", "-crf", "5"]), false),
-            ("normal 10-bit", try movie("normal10.mp4", rgb+",format=yuv420p10le", normal, hevc+["log-level=error"]), false),
-            ("HLG", try hdr("hlg.mp4", hlg, "arib-std-b67"), true),
-            ("PQ", try hdr("pq.mp4", pq, "smpte2084"), true)] {
+        for (name, source, expected) in [
+            ("normal 8-bit", try movie("normal8.mp4", rgb+",format=yuv420p", normal, ["-c:v", "libx264", "-crf", "5"]), normalShown),
+            ("normal 10-bit", try movie("normal10.mp4", rgb+",format=yuv420p10le", normal, hevc+["log-level=error"]), normalShown),
+            ("HLG", try hdr("hlg.mp4", hlg, "arib-std-b67"), hdrShown),
+            ("PQ", try hdr("pq.mp4", pq, "smpte2084"), hdrShown),
+            ("bright HLG", try hdr("bright-hlg.mp4", hlgBright, "arib-std-b67"), brightShown),
+            ("bright PQ", try hdr("bright-pq.mp4", pqBright, "smpte2084"), brightShown)] {
             let value = timeline(source)
             let output = root.appendingPathComponent("export-\(source.lastPathComponent)")
             try await writeNativeMovie(value, to: output)
@@ -82,17 +92,16 @@ func runHDRColorSelfCheck(evidence: String) async -> Bool {
             plain.trackLayout = nil
             let draft = try buildComposition(plain), compared = try colors(draft.comp, draft.video)
             print("\(name): player \(shown), before and after preview \(compared), MP4 \(exported), half opacity \(faded)")
-            let expected = isHDR ? patches : normalShown
             if !near(shown, expected) { failures.append("\(name) has the wrong colors in the player") }
             if !near(compared, expected) { failures.append("\(name) has the wrong colors in the before and after preview") }
             if !near(exported, expected) { failures.append("\(name) has the wrong colors in the MP4") }
-            if !near(Array(faded.suffix(2)), [[188, 188, 188], [188, 188, 188]]) { failures.append("\(name) white does not fade like white") }
-            if value.usesNativeMP4 != isHDR { failures.append("\(name) talking head goes to the wrong MP4 path") }
+            if !near(faded, expected.map { $0.map(half) }) { failures.append("\(name) has the wrong colors at half opacity") }
+            if value.usesNativeMP4 != (expected != normalShown) { failures.append("\(name) talking head goes to the wrong MP4 path") }
             let track = (movie as SyncTrackAccess).tracks(withMediaType: .video)[0]
             if track.hasMediaCharacteristic(.containsHDRVideo) { failures.append("The \(name) MP4 is marked as HDR") }
         }
         try check(failures.isEmpty, failures.joined(separator: "; "))
-        print("PASS  HDR clips have normal colors in the player and the MP4, and normal clips keep theirs")
+        print("PASS  HDR clips have normal colors and keep their bright steps in the player and the MP4, and normal clips keep theirs")
         return true
     } catch {
         print("FAIL  HDR color selfcheck: \(error)")
