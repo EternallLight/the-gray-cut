@@ -162,6 +162,21 @@ class RepeatedReadTests(WordFixCase):
         self.assertEqual(self.saved(), ('two three', 'two free'))
 
 
+class RestartedReadTests(WordFixCase):
+    script_text = 'One two three.'
+
+    def build(self, *args, **kwargs):
+        st, base, by_id, a, b = super().build(*args, **kwargs)
+        words = st.corrected[st.assets[0].id]
+        words += [replace(word, start=word.start + 2, end=word.end + 2) for word in words]
+        return st, [replace(base[0], source_out_s=4)], by_id, a, b
+
+    def test_a_fix_at_the_end_of_one_read_leaves_the_next_read_alone(self):
+        self.correct(0, 'One two tree. One two three.')
+        self.assertEqual(self.lines(), ['One two tree. One two three.'])
+        self.assertEqual(self.saved(), ('three.', 'tree.'))
+
+
 class EstimatedWordTests(WordFixCase):
     def build(self, *args, **kwargs):
         st, base, by_id, a, b = super().build(*args, **kwargs)
@@ -201,6 +216,9 @@ class ScriptSignTests(WordFixCase):
                 ('We use C++ daily.', 'We use C daily.', 'We use Rust daily.', None),
                 ('Use A & B now.', 'Use A B now.', 'Use A and B now.', None),
                 ('We saw (maybe) two cats.', 'We saw maybe) two cats.', 'We saw three cats.', None),
+                ('We meet at 5:30 today.', 'We meet at 5: 30 today.', 'We meet at 5 30 today.', None),
+                ('Play the 16:9 cut.', 'Play the 16: 9 cut.', 'Play the 16 by 9 cut.', None),
+                ('We work 9–5 daily.', 'We work 9 5 daily.', 'We work 9 to 5 daily.', None),
                 ('It is a one-time fix.', 'It is a one time fix.', 'It is a one big fix.', None),
                 ('We run grill-me-codex now.', 'We run grill me codex now.', 'We run grill me codec now.', None),
                 ('The sign-in page opens.', 'The sign in page opens.', 'The sign in panel opens.',
@@ -216,10 +234,16 @@ class ScriptSignTests(WordFixCase):
                 self.assertEqual(read, ([text], edited or text, edited or text))
 
     def test_a_fix_beside_a_dash_keeps_the_dash_and_survives_a_cut_there(self):
-        self.correct(1, 'It walked slowly.')
-        self.assertEqual(self.script_line(1), 'It walked — slowly.')
-        self.split(round(2 * 30 + 2 * 30 * 2 / 3))
-        self.assertEqual(self.lines()[1:], ['It walked', 'slowly.'])
+        for script, edited in (('It ran — slowly.', 'It walked — slowly.'), ('It ran—slowly.', 'It walked—slowly.')):
+            with self.subTest(script=script):
+                self.script.write_text(script)
+                self.fresh()
+                self.correct(0, 'It walked slowly.')
+                self.assertEqual(self.script_line(0), edited)
+                self.split(40)
+                self.assertEqual(self.lines(), ['It walked', 'slowly.'])
+                self.undo()
+                self.undo()
 
 
 if __name__ == '__main__':

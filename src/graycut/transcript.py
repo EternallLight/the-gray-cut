@@ -51,13 +51,14 @@ def changed_words(ctx, cue, words, text, corrections):
         if not scripted:
             return False
         before, after = heard[right - 1][-1], heard[right][0]
-        gap = ctx.span_by_id[cue['span_id']].text[scripted[before.idx, before.start].char_hi:
-                                                  scripted[after.idx, after.start].char_lo]
+        start, end = scripted[before.idx, before.start].char_hi, scripted[after.idx, after.start].char_lo
+        gap = ctx.span_by_id[cue['span_id']].text[start:end]
+        if start > end or gap.isspace():
+            return False
         if gap.startswith('-'):
             return True
-        if gap.strip() in DASHES:
-            return edge_changed and any(dash in word for word in new[i:j] for dash in DASHES)
-        return edge_changed and bool(gap.strip())
+        pause = gap == '—' or gap != gap.strip() in DASHES
+        return edge_changed and (not pause or any(dash in word for word in new[i:j] for dash in DASHES))
 
     shown, new = [w.text.split() for w in words], text.split()
     a, b, i, j = 0, len(words), 0, len(new)
