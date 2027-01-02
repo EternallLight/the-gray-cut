@@ -177,7 +177,7 @@ class ShortsServerTests(ShortsFixture):
         self.provider([VALID])
         self.find()
         first, second = self.ideas_file()['ideas']
-        self.assertEqual([c['text'] for c in first['corrections']], ['Apple bread candles dragon.'])
+        self.assertEqual([c['text'] for c in first['corrections']], ['candles'])
         self.assertEqual(second['corrections'], [])
         self.assertEqual(self.server.m_shorts_ideas({})['ideas'][0]['pieces'][0]['text'],
                          'Apple bread candles dragon. Eagle forest garden harbor.')

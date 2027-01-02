@@ -1,4 +1,3 @@
-import io
 import unittest
 from dataclasses import replace
 
@@ -7,7 +6,7 @@ from test_sequence_server import Fixture
 
 from graycut.edits import save_history
 from graycut.sequences import MAIN
-from graycut.server import RpcError, Server
+from graycut.server import RpcError
 from graycut.words import CorrectedWord
 
 
@@ -36,18 +35,14 @@ class WordFixCase(Fixture):
     def lines(self):
         return [cue['text'] for cue in self.server.m_transcript_get({})['cues']]
 
-    def fix(self, line, text):
-        cue = self.server.m_transcript_get({})['cues'][line]
-        return self.server.m_transcript_correct({'id': cue['id'], 'text': text,
-                                                 'revision': self.server._session.history.revision})
-
     def saved(self):
         correction = self.server._session.history.ops[-1]['correction']
         return correction['original'], correction['text']
 
     def split(self, frame):
+        segment = self.server._last.segments[frame // 60]
         return self.server.m_edits_apply({'kind': 'timeline_edit', 'action': 'split_clips', 'at_frame': frame,
-                                          'clip_ids': [f'segment:{self.server._last.segments[0].seg_id}']})
+                                          'clip_ids': [f'segment:{segment.seg_id}']})
 
     def trim(self, milliseconds):
         return self.server.m_edits_apply({'kind': 'adjust', 'seg_id': '0', 'edge': 'out', 'delta_ms': -milliseconds})
@@ -68,7 +63,7 @@ class WordFixCase(Fixture):
 class WordFixTests(WordFixCase):
     def test_a_fix_survives_a_split_and_a_trim_of_the_same_line(self):
         rest = ' Second sentence. Third sentence.'
-        self.fix(0, 'Fixed sentence runs long enough to wrap.')
+        self.correct(0, 'Fixed sentence runs long enough to wrap.')
         fixed = self.shown()
         self.assertEqual(fixed, 'Fixed sentence runs long enough to wrap.' + rest)
         self.split(20)
@@ -85,7 +80,7 @@ class WordFixTests(WordFixCase):
     def test_four_fixes_in_one_line_survive_a_split_and_a_reopen(self):
         for text in ('Fixed sentence runs long enough to wrap.', 'Fixed sentence runs long and far enough to wrap.',
                      'Fixed sentence runs long and far enough to.', 'Fixed line runs long and far enough to.'):
-            self.fix(0, text)
+            self.correct(0, text)
             self.assertEqual(self.lines()[0], text)
         self.split(20)
         self.assertEqual(self.lines()[:2], ['Fixed line', 'runs long and far enough to.'])
@@ -101,26 +96,26 @@ class WordFixTests(WordFixCase):
                             ('First sentence runs long long enough to wrap.', ('long', 'long long')),
                             ('Another line.', ('First sentence runs long enough to wrap.', 'Another line.'))):
             with self.subTest(text=text):
-                self.fix(0, text)
+                self.correct(0, text)
                 self.assertEqual(self.lines()[0], text)
                 self.assertEqual(self.saved(), saved)
                 self.undo()
 
     def test_a_fix_covers_every_earlier_fix_it_touches(self):
-        self.fix(0, 'First sentence runs very far to wrap.')
+        self.correct(0, 'First sentence runs very far to wrap.')
         self.assertEqual(self.saved(), ('long enough', 'very far'))
-        self.fix(0, 'First sentence runs very close to wrap.')
+        self.correct(0, 'First sentence runs very close to wrap.')
         self.assertEqual(self.saved(), ('long enough', 'very close'))
-        self.fix(0, 'First sentence walks slowly close to wrap.')
+        self.correct(0, 'First sentence walks slowly close to wrap.')
         self.assertEqual(self.saved(), ('runs long enough', 'walks slowly close'))
         self.assertEqual(self.lines()[0], 'First sentence walks slowly close to wrap.')
         self.assertEqual(len(self.server._last.corrections), 1)
 
     def test_a_cut_through_the_fixed_words_brings_the_heard_words_back(self):
-        self.fix(0, 'Mended line runs long enough to wrap.')
+        self.correct(0, 'Mended line runs long enough to wrap.')
         self.split(9)
         self.assertEqual(self.lines()[:2], ['First', 'sentence runs long enough to wrap.'])
-        self.fix(1, 'sentence runs long enough to fit.')
+        self.correct(1, 'sentence runs long enough to fit.')
         self.assertEqual(self.lines()[:2], ['First', 'sentence runs long enough to fit.'])
 
     def test_a_saved_whole_line_fix_still_reads_the_same(self):
@@ -134,7 +129,7 @@ class WordFixTests(WordFixCase):
                                                    'source_generation': None}), history.revision)
         self.fresh()
         self.assertEqual(self.lines()[0], text)
-        self.fix(0, 'Mended sentence runs long enough to wrap.')
+        self.correct(0, 'Mended sentence runs long enough to wrap.')
         self.assertEqual(self.lines()[0], 'Mended sentence runs long enough to wrap.')
         self.undo()
         self.split(20)
@@ -144,7 +139,7 @@ class WordFixTests(WordFixCase):
         before = self.server._session.history
         for text in (None, '', ' \n'):
             with self.subTest(text=text), self.assertRaisesRegex(RpcError, '1–12000 characters'):
-                self.fix(0, text)
+                self.correct(0, text)
         self.assertIs(self.server._session.history, before)
 
 
@@ -158,12 +153,12 @@ class RepeatedReadTests(WordFixCase):
         return st, [base[0], replace(base[0], source_in_s=2, source_out_s=4, seg_id='1')], by_id, a, b
 
     def test_a_fix_changes_only_its_own_read(self):
-        self.fix(1, 'One two tree four five.')
+        self.correct(1, 'One two tree four five.')
         self.assertEqual(self.lines(), ['One two three four five.', 'One two tree four five.'])
 
     def test_overlapping_fixes_of_two_reads_are_both_accepted(self):
-        self.fix(0, 'One too tree four five.')
-        self.fix(1, 'One two free four five.')
+        self.correct(0, 'One too tree four five.')
+        self.correct(1, 'One two free four five.')
         self.assertEqual(self.lines(), ['One too tree four five.', 'One two free four five.'])
         self.assertEqual(self.saved(), ('two three', 'two free'))
 
@@ -177,9 +172,34 @@ class EstimatedWordTests(WordFixCase):
         return st, base, by_id, a, b
 
     def test_a_cut_beside_a_fix_keeps_all_of_its_words(self):
-        self.fix(0, 'First sentence ran far enough to wrap.')
+        self.correct(0, 'First sentence ran far enough to wrap.')
         self.split(17)
         self.assertEqual(self.lines()[:2], ['First sentence', 'ran far enough to wrap.'])
+
+
+class ScriptSignTests(WordFixCase):
+    script_text = 'We hit 50% of "big" users — today. It ran — slowly.'
+
+    def script_line(self, index):
+        return self.server.m_script_get({})['spans'][index]['text']
+
+    def test_typed_signs_are_not_doubled_in_the_edited_script(self):
+        self.assertEqual(self.lines(), ['We hit 50 of big" users today.', 'It ran slowly.'])
+        for text, script in (('We hit 50% of big" users today.', 'We hit 50% of "big" users — today.'),
+                             ('We hit 50 of "big" users today.', 'We hit 50% of "big" users — today.'),
+                             ('We hit 50 of big" users — today.', 'We hit 50% of "big" users — today.'),
+                             ('We hit 50 of big" people today.', 'We hit 50% of "big" people — today.')):
+            with self.subTest(text=text):
+                self.correct(0, text)
+                line, edited = self.lines()[0], self.script_line(0)
+                self.undo()
+                self.assertEqual((line, edited), (text, script))
+
+    def test_a_fix_beside_a_dash_keeps_the_dash_and_survives_a_cut_there(self):
+        self.correct(1, 'It walked slowly.')
+        self.assertEqual(self.script_line(1), 'It walked — slowly.')
+        self.split(round(2 * 30 + 2 * 30 * 2 / 3))
+        self.assertEqual(self.lines()[1:], ['It walked', 'slowly.'])
 
 
 if __name__ == '__main__':
