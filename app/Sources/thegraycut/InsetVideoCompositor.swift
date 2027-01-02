@@ -80,9 +80,12 @@ class InsetVideoCompositor: NSObject, AVVideoCompositing {
     private let colorSpace = CGColorSpace(name: CGColorSpace.sRGB)!
 
     var canConformColorOfSourceFrames: Bool { true }
+    var sourcePixelFormats: [OSType] {
+        [kCVPixelFormatType_32BGRA, kCVPixelFormatType_420YpCbCr8BiPlanarVideoRange, kCVPixelFormatType_420YpCbCr8BiPlanarFullRange]
+    }
 
     var sourcePixelBufferAttributes: [String: any Sendable]? {
-        [kCVPixelBufferPixelFormatTypeKey as String: [kCVPixelFormatType_32BGRA, kCVPixelFormatType_420YpCbCr8BiPlanarVideoRange, kCVPixelFormatType_420YpCbCr8BiPlanarFullRange],
+        [kCVPixelBufferPixelFormatTypeKey as String: sourcePixelFormats,
          kCVPixelBufferIOSurfacePropertiesKey as String: [:]]
     }
 
@@ -335,11 +338,7 @@ class InsetVideoCompositor: NSObject, AVVideoCompositing {
 final class HDRInsetVideoCompositor: InsetVideoCompositor {
     var supportsHDRSourceFrames: Bool { true }
 
-    override var sourcePixelBufferAttributes: [String: any Sendable]? {
-        [kCVPixelBufferPixelFormatTypeKey as String: [kCVPixelFormatType_32BGRA, kCVPixelFormatType_420YpCbCr8BiPlanarVideoRange, kCVPixelFormatType_420YpCbCr8BiPlanarFullRange,
-                                                     kCVPixelFormatType_420YpCbCr10BiPlanarVideoRange],
-         kCVPixelBufferIOSurfacePropertiesKey as String: [:]]
-    }
+    override var sourcePixelFormats: [OSType] { super.sourcePixelFormats + [kCVPixelFormatType_420YpCbCr10BiPlanarVideoRange] }
 }
 
 func hasHDR(_ asset: AVAsset) -> Bool {

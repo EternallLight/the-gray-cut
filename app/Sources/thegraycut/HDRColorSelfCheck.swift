@@ -64,8 +64,8 @@ func runHDRColorSelfCheck(evidence: String) async -> Bool {
             let built = try buildTrackComposition(value, layout: value.trackLayout!)
             return try colors(built.comp, built.video)
         }
-        func near(_ actual: [[Int]], _ expected: [[Int]], _ limit: Int) -> Bool {
-            zip(actual.joined(), expected.joined()).allSatisfy { abs($0-$1) <= limit }
+        func near(_ actual: [[Int]], _ expected: [[Int]]) -> Bool {
+            zip(actual.joined(), expected.joined()).allSatisfy { abs($0-$1) <= 3 }
         }
         var failures: [String] = []
         for (name, source, isHDR) in [
@@ -82,11 +82,11 @@ func runHDRColorSelfCheck(evidence: String) async -> Bool {
             plain.trackLayout = nil
             let draft = try buildComposition(plain), compared = try colors(draft.comp, draft.video)
             print("\(name): player \(shown), before and after preview \(compared), MP4 \(exported), half opacity \(faded)")
-            let expected = isHDR ? patches : normalShown, limit = 3
-            if !near(shown, expected, limit) { failures.append("\(name) has the wrong colors in the player") }
-            if !near(compared, expected, limit) { failures.append("\(name) has the wrong colors in the before and after preview") }
-            if !near(exported, expected, limit) { failures.append("\(name) has the wrong colors in the MP4") }
-            if !near(Array(faded.suffix(2)), [[188, 188, 188], [188, 188, 188]], limit) { failures.append("\(name) white does not fade like white") }
+            let expected = isHDR ? patches : normalShown
+            if !near(shown, expected) { failures.append("\(name) has the wrong colors in the player") }
+            if !near(compared, expected) { failures.append("\(name) has the wrong colors in the before and after preview") }
+            if !near(exported, expected) { failures.append("\(name) has the wrong colors in the MP4") }
+            if !near(Array(faded.suffix(2)), [[188, 188, 188], [188, 188, 188]]) { failures.append("\(name) white does not fade like white") }
             if value.usesNativeMP4 != isHDR { failures.append("\(name) talking head goes to the wrong MP4 path") }
             let track = (movie as SyncTrackAccess).tracks(withMediaType: .video)[0]
             if track.hasMediaCharacteristic(.containsHDRVideo) { failures.append("The \(name) MP4 is marked as HDR") }
