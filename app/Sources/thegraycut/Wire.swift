@@ -415,7 +415,8 @@ extension AVAssetTrack {
 }
 
 func pictureTime(_ seconds: Double) -> CMTime {
-    CMTime(seconds: seconds, preferredTimescale: 600)
+    // 120000 holds every frame start from 23.976 to 60 fps exactly.
+    CMTime(seconds: seconds, preferredTimescale: 1_000_000_000).convertScale(120_000, method: .roundHalfAwayFromZero)
 }
 
 func sourceTime(_ time: CMTime, in asset: AVAsset) -> CMTime {

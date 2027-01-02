@@ -163,8 +163,10 @@ private func pictureNumber(_ image: CGImage) -> Int {
 
 @MainActor
 private func checkPausedPictures(_ root: URL, check: (Bool, String) -> Void) async throws {
-    let early = (0..<18_000).filter { pictureTime(Double($0)/30) < CMTime(value: Int64($0), timescale: 30) }
-    check(early.isEmpty, "\(early.count) of 18000 pictures are asked for too early: \(early.prefix(8))")
+    for (rate, length) in [(24_000, 1001), (24, 1), (25, 1), (30_000, 1001), (30, 1), (50, 1), (60_000, 1001), (60, 1)] {
+        let off = (0..<18_000).filter { pictureTime(Double($0*length)/Double(rate)) != CMTime(value: Int64($0*length), timescale: Int32(rate)) }
+        check(off.isEmpty, "At \(rate)/\(length), \(off.count) of 18000 pictures are asked for at the wrong time: \(off.prefix(8))")
+    }
 
     let file = root.appendingPathComponent("numbers.mp4"), ntsc = root.appendingPathComponent("numbers-ntsc.mp4")
     try numberedMovie(file, fps: "30")

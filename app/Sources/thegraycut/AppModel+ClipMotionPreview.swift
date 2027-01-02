@@ -81,7 +81,7 @@ final class ClipMotionPreview {
               let video = replacingClipMotion(in: original, clip: clip, layout: layout, timebase: timebase, motion: motion, keyframes: keyframes) else { return }
         item.videoComposition = video
         applied = item.videoComposition
-        model.player?.seek(to: CMTime(seconds: model.playheadS, preferredTimescale: 600), toleranceBefore: .zero, toleranceAfter: .zero)
+        model.player?.seek(to: pictureTime(model.playheadS), toleranceBefore: .zero, toleranceAfter: .zero)
         model.liveGraphics.tick(playheadS: model.playheadS)
     }
 
@@ -90,7 +90,7 @@ final class ClipMotionPreview {
               let applied, item.videoComposition === applied else { return }
         item.videoComposition = original
         self.applied = nil
-        model.player?.seek(to: CMTime(seconds: model.playheadS, preferredTimescale: 600), toleranceBefore: .zero, toleranceAfter: .zero)
+        model.player?.seek(to: pictureTime(model.playheadS), toleranceBefore: .zero, toleranceAfter: .zero)
         model.liveGraphics.tick(playheadS: model.playheadS)
     }
 }
