@@ -362,10 +362,15 @@ kernel vec4 hdrToStandard(__sample pixel, float isPQ) {
     vec3 p = pow(e, vec3(1.0 / 78.84375));
     vec3 pq = 10000.0 * pow(max(p - 0.8359375, 0.0) / (18.8515625 - 18.6875 * p), vec3(1.0 / 0.1593017578125));
     vec3 light = mix(hlg, pq, isPQ) / 203.0;
-    vec3 rgb = vec3(dot(light, vec3(1.6605, -0.5876, -0.0728)),
-                    dot(light, vec3(-0.1246, 1.1329, -0.0083)),
-                    dot(light, vec3(-0.0182, -0.1006, 1.1187)));
-    return vec4(clamp(rgb, 0.0, 1.0), pixel.a);
+    vec3 rgb = max(vec3(dot(light, vec3(1.6605, -0.5876, -0.0728)),
+                        dot(light, vec3(-0.1246, 1.1329, -0.0083)),
+                        dot(light, vec3(-0.0182, -0.1006, 1.1187))), 0.0);
+    float knee = 0.6;
+    float top = max(max(rgb.r, rgb.g), rgb.b);
+    float peak = (mix(1000.0, 10000.0, isPQ) / 203.0 - knee) / (1.0 - knee);
+    float over = clamp((top - knee) / (1.0 - knee), 0.0, peak);
+    float soft = knee + (1.0 - knee) * over * (1.0 + over / (peak * peak)) / (1.0 + over);
+    return vec4(top > knee ? rgb * soft / top : rgb, pixel.a);
 }
 """)!
 
