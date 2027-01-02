@@ -12,7 +12,7 @@ from itertools import groupby
 
 from rapidfuzz import fuzz
 
-from .models import Asset, Attempt, EditSegment, ScriptToken, Sentence, SpokenToken, normalize
+from .models import Asset, Attempt, EditSegment, ScriptToken, Sentence, SpokenToken, middle, normalize
 from .reconciler import FILLERS, START_MIN
 from .script_norm import _COMMENT, _SKIP_SECTION, MD_LEADERS
 
@@ -453,7 +453,7 @@ def _reads_as(markdown: str, sentences: list[list[SpokenToken]]) -> bool:
 
 
 def _middles(sentence: list[SpokenToken]) -> list[float]:
-    return [round((t.start + t.end) / 2, 3) for t in sentence if not _is_filler(t)]
+    return [round(middle(t), 3) for t in sentence if not _is_filler(t)]
 
 
 def left_out_notes(markdown: str, spoken_by_asset: dict[str, list[SpokenToken]],
@@ -500,7 +500,7 @@ def extra_line_notes(spoken_by_asset: dict[str, list[SpokenToken]], assets: list
     read = {(a.asset_id, i) for a in attempts for i in range(a.spoken_lo, a.spoken_hi)}
     clips = {a.id: [(s.source_in_s, s.source_out_s) for s in cut if s.asset_id == a.id] for a in assets}
     shas = {a.id: a.sha256 for a in assets}
-    plays = lambda t: any(lo <= (t.start + t.end) / 2 < hi for lo, hi in clips[t.asset_id])
+    plays = lambda t: any(lo <= middle(t) < hi for lo, hi in clips[t.asset_id])
     notes: list[dict] = []
     for sentence in (s for a in assets for s in clean_sentences(split_sentences(spoken_by_asset.get(a.id, [])))):
         for played, group in groupby(sentence, key=plays):

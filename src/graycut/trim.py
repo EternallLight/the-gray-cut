@@ -12,7 +12,7 @@ from itertools import accumulate
 
 from . import audit
 from .autoscript import OPENERS
-from .models import Asset, Attempt, EditSegment, Label, Sentence, ScriptToken, SpokenToken, normalize
+from .models import Asset, Attempt, EditSegment, Label, Sentence, ScriptToken, SpokenToken, middle, normalize, voice
 from .reconciler import MATCH_MIN, START_MIN, _tok_match
 
 # settings.py rebinds the constants below per project — import the MODULE, not
@@ -185,10 +185,12 @@ def build_segment(asset_id: str, span: Sentence, spoken: list[SpokenToken],
     owned by an adjacent selected clip on this asset; a restart/retake trim never
     fires on a word another clip genuinely reads (FIX 4 boundary-word guard)."""
     w0, w1 = spoken[spoken_lo], spoken[spoken_hi - 1]
+    if w1.voiced:
+        w1 = replace(w1, start=w1.voiced[0], end=w1.voiced[1])
     si = ei = None
     if regions:
         si = _assign_region(spoken[spoken_lo:spoken_lo + 3], regions)
-        ei = _assign_region(spoken[max(spoken_lo, spoken_hi - 3):spoken_hi], regions)
+        ei = _assign_region([*spoken[max(spoken_lo, spoken_hi - 3):spoken_hi - 1], w1], regions)
 
     # Pre-roll: when the assigned region's start agrees with the first word (the
     # region does not begin with earlier speech), VAD gives the true onset — use
@@ -835,10 +837,6 @@ def _butted(a: EditSegment | None, b: EditSegment | None) -> bool:
             and abs(b.source_in_s - a.source_out_s) < 1e-3)
 
 
-def _mids(spoken_by_asset: dict[str, list[SpokenToken]]) -> dict[str, list[float]]:
-    return {aid: [(t.start + t.end) / 2 for t in sp] for aid, sp in spoken_by_asset.items()}
-
-
 def _seg_words(mids: dict[str, list[float]], seg: EditSegment) -> tuple[int, int] | None:
     m = mids.get(seg.asset_id, [])
     i, j = bisect_right(m, seg.source_in_s), bisect_left(m, seg.source_out_s)
@@ -847,7 +845,7 @@ def _seg_words(mids: dict[str, list[float]], seg: EditSegment) -> tuple[int, int
 
 def join_flowing(segs: list[EditSegment], spoken_by_asset: dict[str, list[SpokenToken]],
                  ctx) -> None:
-    mids = _mids(spoken_by_asset)
+    mids = {aid: [(t.start + t.end) / 2 for t in sp] for aid, sp in spoken_by_asset.items()}
     envs = {aid: _envelope(ctx, aid) for aid in {s.asset_id for s in segs}}
     for a, b in zip(segs, segs[1:]):
         if (a.asset_id != b.asset_id or a.kind != "speech" or b.kind != "speech"
@@ -858,7 +856,7 @@ def join_flowing(segs: list[EditSegment], spoken_by_asset: dict[str, list[Spoken
         if not wa or not wb or wb[0] != wa[1]:
             continue
         sp = spoken_by_asset[a.asset_id]
-        e, s = sp[wa[1] - 1].end, sp[wb[0]].start
+        e, s = voice(sp[wa[1] - 1])[1], sp[wb[0]].start
         if not 0 < s - e <= PAUSE_MAX_S:
             continue
         env = envs[a.asset_id]
@@ -871,7 +869,7 @@ def join_flowing(segs: list[EditSegment], spoken_by_asset: dict[str, list[Spoken
 def land_in_silence(segs: list[EditSegment], spoken_by_asset: dict[str, list[SpokenToken]],
                     ctx) -> None:
     """Play short pauses between neighbour clips and move every other cut into quiet."""
-    mids = _mids(spoken_by_asset)
+    mids = {aid: [middle(t) for t in sp] for aid, sp in spoken_by_asset.items()}
     envs = {aid: _envelope(ctx, aid) for aid in {s.asset_id for s in segs}}
 
     def opener(t: SpokenToken) -> bool:
@@ -891,7 +889,7 @@ def land_in_silence(segs: list[EditSegment], spoken_by_asset: dict[str, list[Spo
             return
         if not between and not _quiet(env, a.source_out_s, b.source_in_s):
             return
-        e, s = sp[wa[1] - 1].end, sp[wb[0]].start
+        e, s = voice(sp[wa[1] - 1])[1], sp[wb[0]].start
         if s > e:
             mid = min(max((a.source_out_s + b.source_in_s) / 2, e), s)
             a.source_out_s = b.source_in_s = _quietest(env, e, s, mid, "mid")
@@ -907,7 +905,7 @@ def land_in_silence(segs: list[EditSegment], spoken_by_asset: dict[str, list[Spo
         starts = [o.source_in_s for o in segs if o is not seg and o.asset_id == seg.asset_id]
         ends = [o.source_out_s for o in segs if o is not seg and o.asset_id == seg.asset_id]
         if not _butted(seg, segs[k + 1] if k + 1 < len(segs) else None):
-            e = sp[j - 1].end
+            e = voice(sp[j - 1])[1]
             reach = [st for st in starts if st >= e] + ([sp[j].start] if j < len(sp) else [])
             end = len(env) / 100
             out = _land(env, seg.source_out_s, min(e, seg.source_out_s),

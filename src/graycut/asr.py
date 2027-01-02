@@ -136,6 +136,17 @@ def clamp_word_end(start: float, end: float, regions) -> float:
     return end
 
 
+def voiced_part(start: float, end: float, regions, before: str) -> tuple[float, float] | None:
+    # Whisper often starts a word after a pause inside the silence.
+    onset = max((s for s, _ in regions if start < s < end), default=None)
+    if onset is None or end - start > MAX_WORD_S:
+        return None
+    opens_sentence = not before or before.rstrip().endswith((".", "!", "?"))
+    if not opens_sentence and any(s <= start <= e for s, e in regions):
+        return None
+    return onset, end
+
+
 UNHEARD_MIN_S = 2.0
 CLIP_PAD_S = 0.3
 EDGE_SLACK_S = 0.1
@@ -416,12 +427,15 @@ def transcribe(asset_id: str, wav_path: str, sha: str, prompt: str,
         atomic_write(cache, raw)
 
     regions = raw.get("_regions", [])
-    spoken, idx = [], 0
+    spoken, idx, before = [], 0, ""
     for seg in raw["segments"]:
         for w in seg.get("words", []):
             start, end_t = float(w["start"]), float(w["end"])
+            voiced = None
             if not full_source:
+                voiced = voiced_part(start, end_t, regions, before)
                 end_t = clamp_word_end(start, end_t, regions)
+            before = w["word"]
             if end_t - start <= 0:            # zero-duration hallucination (phase-0 §3e)
                 continue
             if not full_source and "_regions" in raw and not (
@@ -429,6 +443,6 @@ def transcribe(asset_id: str, wav_path: str, sha: str, prompt: str,
                 continue                      # word outside any speech region
             spoken.append(SpokenToken(
                 idx=idx, asset_id=asset_id, start=start, end=end_t,
-                text=w["word"], confidence=float(w.get("probability", 0.0))))
+                text=w["word"], confidence=float(w.get("probability", 0.0)), voiced=voiced))
             idx += 1
     return spoken, regions
