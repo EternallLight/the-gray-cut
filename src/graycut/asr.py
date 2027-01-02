@@ -144,7 +144,7 @@ def voiced_part(start: float, end: float, regions, before: str) -> tuple[float, 
     opens_sentence = not before or before.rstrip().endswith((".", "!", "?"))
     for s, e in regions:
         if s <= start <= e:
-            after_other_speech = not before or start - s > e - start
+            after_other_speech = start == 0 or start - s > e - start
             if not (opens_sentence and after_other_speech and e - start <= 0.3):
                 return None
     return heard

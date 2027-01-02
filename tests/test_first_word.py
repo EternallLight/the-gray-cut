@@ -124,6 +124,16 @@ def test_a_lone_opener_stays_out():
         assert rows[-1] == "the evening everybody comes home.", (start, rows)
 
 
+def test_a_lone_opener_at_the_start_of_a_take_stays_out():
+    words = [("So,", 1.23, 2.5), ("the", 2.5, 2.62), *_shift(EVENING[1:], -8.06)]
+    _, rows = _cut((words, [(1.2, 1.52), (2.45, 4.4)], None), False)
+    assert rows == ["the evening everybody comes home."], rows
+
+
+def test_a_noise_before_the_first_word_of_a_take_is_not_the_word():
+    assert asr.voiced_part(0.0, 0.84, [(0.0, 0.23), (0.67, 4.0)], "") == (0.67, 0.84)
+
+
 def test_a_word_whisper_missed_keeps_its_time():
     words = [*HARBOR, ("In", 2.46, 3.46), *_shift(EVENING[1:], -7.22)]
     _, rows = _cut((words, [(0.97, 2.52), (3.2, 5.1)], None), True,
