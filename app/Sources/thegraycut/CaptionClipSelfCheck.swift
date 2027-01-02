@@ -3,7 +3,7 @@ import CoreGraphics
 import CryptoKit
 import Foundation
 
-private struct ClipFrame {
+struct ClipFrame {
     let width: Int
     let height: Int
     let bytes: [UInt8]
@@ -22,7 +22,7 @@ private struct ClipFrame {
     }
 }
 
-private func readClipFrames(_ url: URL, _ wanted: Set<Int>) throws -> [Int: ClipFrame] {
+func readClipFrames(_ url: URL, _ wanted: Set<Int>) throws -> [Int: ClipFrame] {
     let asset = AVURLAsset(url: url)
     guard let track = (asset as SyncTrackAccess).tracks(withMediaType: .video).first else { throw AppError("no video track") }
     let reader = try AVAssetReader(asset: asset)
