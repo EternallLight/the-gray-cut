@@ -75,7 +75,7 @@ final class InsetVideoInstruction: NSObject, AVVideoCompositionInstructionProtoc
     }
 }
 
-final class InsetVideoCompositor: NSObject, AVVideoCompositing {
+class InsetVideoCompositor: NSObject, AVVideoCompositing {
     private let context = CIContext(options: [.cacheIntermediates: false])
     private let colorSpace = CGColorSpace(name: CGColorSpace.sRGB)!
 
@@ -260,7 +260,7 @@ final class InsetVideoCompositor: NSObject, AVVideoCompositing {
     }
 
     private func sourceImage(_ buffer: CVPixelBuffer, window: InsetRenderWindow) -> CIImage {
-        let source = CIImage(cvPixelBuffer: buffer)
+        let source = standardRange(buffer)
         return window.greenScreen?.apply(to: source) ?? source
     }
 
@@ -331,6 +331,44 @@ final class InsetVideoCompositor: NSObject, AVVideoCompositing {
         return filter.outputImage ?? CIImage.empty()
     }
 }
+
+final class HDRInsetVideoCompositor: InsetVideoCompositor {
+    var supportsHDRSourceFrames: Bool { true }
+
+    override var sourcePixelBufferAttributes: [String: any Sendable]? {
+        [kCVPixelBufferPixelFormatTypeKey as String: [kCVPixelFormatType_32BGRA, kCVPixelFormatType_420YpCbCr8BiPlanarVideoRange, kCVPixelFormatType_420YpCbCr8BiPlanarFullRange,
+                                                     kCVPixelFormatType_420YpCbCr10BiPlanarVideoRange],
+         kCVPixelBufferIOSurfacePropertiesKey as String: [:]]
+    }
+}
+
+func hasHDR(_ asset: AVAsset) -> Bool {
+    !(asset as SyncTrackAccess).tracks(withMediaCharacteristic: .containsHDRVideo).isEmpty
+}
+
+private func standardRange(_ buffer: CVPixelBuffer) -> CIImage {
+    let curve = CVBufferCopyAttachment(buffer, kCVImageBufferTransferFunctionKey, nil) as? String
+    let isPQ = curve == kCVImageBufferTransferFunction_SMPTE_ST_2084_PQ as String
+    guard isPQ || curve == kCVImageBufferTransferFunction_ITU_R_2100_HLG as String else { return CIImage(cvPixelBuffer: buffer) }
+    let codes = CIImage(cvPixelBuffer: buffer, options: [.colorSpace: NSNull()])
+    return hdrKernel.apply(extent: codes.extent, arguments: [codes, isPQ ? 1 : 0])!
+}
+
+// Core Image's own HDR brightness changes with the build SDK.
+private let hdrKernel = CIColorKernel(source: """
+kernel vec4 hdrToStandard(__sample pixel, float isPQ) {
+    vec3 e = clamp(pixel.rgb, 0.0, 1.0);
+    vec3 scene = mix(e * e / 3.0, (exp((e - 0.55991073) / 0.17883277) + 0.28466892) / 12.0, step(vec3(0.5), e));
+    vec3 hlg = 1000.0 * pow(dot(scene, vec3(0.2627, 0.6780, 0.0593)), 0.2) * scene;
+    vec3 p = pow(e, vec3(1.0 / 78.84375));
+    vec3 pq = 10000.0 * pow(max(p - 0.8359375, 0.0) / (18.8515625 - 18.6875 * p), vec3(1.0 / 0.1593017578125));
+    vec3 light = mix(hlg, pq, isPQ) / 203.0;
+    vec3 rgb = vec3(dot(light, vec3(1.6605, -0.5876, -0.0728)),
+                    dot(light, vec3(-0.1246, 1.1329, -0.0083)),
+                    dot(light, vec3(-0.0182, -0.1006, 1.1187)));
+    return vec4(clamp(rgb, 0.0, 1.0), pixel.a);
+}
+""")!
 
 private let highlightBeamKernel = CIColorKernel(source: """
 kernel vec4 highlightBeam(vec4 box, float radius, float width, float phase, float opacity, __color gold, __color strong) {

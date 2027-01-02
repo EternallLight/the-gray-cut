@@ -3,7 +3,13 @@ import Darwin
 import Foundation
 
 extension Timeline {
-    var usesNativeMP4: Bool { greenScreen != nil || exportRefusals["mp4"] != nil || !overlays.isEmpty || !insets.isEmpty }
+    var usesNativeMP4: Bool { greenScreen != nil || exportRefusals["mp4"] != nil || !overlays.isEmpty || !insets.isEmpty || hasHDRTake }
+
+    private var hasHDRTake: Bool {
+        Set(segments.compactMap { assets[$0.assetId]?.path }).contains {
+            hasHDR(PreviewAssetCache.shared.asset($0))
+        }
+    }
 }
 
 func writeNativeMovie(_ timeline: Timeline, to destination: URL, progress: @escaping @Sendable (Double) -> Void = { _ in }) async throws {

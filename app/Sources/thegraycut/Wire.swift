@@ -403,6 +403,7 @@ struct LexiconSaveResult: Decodable { let terms: Int; let reprocessRequired: Boo
 // warnings, since the protocol requirements themselves aren't deprecated.
 protocol SyncTrackAccess {
     func tracks(withMediaType mediaType: AVMediaType) -> [AVAssetTrack]
+    func tracks(withMediaCharacteristic mediaCharacteristic: AVMediaCharacteristic) -> [AVAssetTrack]
 }
 extension AVAsset: SyncTrackAccess {}
 
@@ -649,7 +650,7 @@ func buildComposition(_ tl: Timeline, soloed: Set<String> = [], allowMissingAudi
     let video = AVMutableVideoComposition()
     video.renderSize = renderSize
     video.frameDuration = CMTime(value: 1, timescale: Int32(max(tl.sequenceFormat.fps, 1)))
-    if tl.greenScreen == nil && tl.insets.isEmpty && !shownOverlays.contains(where: { $0.isGraphics || $0.effects.contains(where: \.enabled) }) {
+    if tl.greenScreen == nil && tl.insets.isEmpty && !hasHDR(comp) && !shownOverlays.contains(where: { $0.isGraphics || $0.effects.contains(where: \.enabled) }) {
         video.instructions = videoInstructions(pieces, end: end)
     } else {
         video.colorPrimaries = AVVideoColorPrimaries_ITU_R_709_2
@@ -672,7 +673,7 @@ func buildComposition(_ tl: Timeline, soloed: Set<String> = [], allowMissingAudi
             graphicsWindows: pieces.filter { $0.graphics }.map {
                 InsetRenderWindow(range: $0.range, transform: $0.transform, crop: nil, opacity: CGFloat($0.opacity))
             })
-        video.customVideoCompositorClass = InsetVideoCompositor.self
+        video.customVideoCompositorClass = hasHDR(comp) ? HDRInsetVideoCompositor.self : InsetVideoCompositor.self
         video.instructions = [InsetVideoInstruction(configuration: configuration,
                                                      range: CMTimeRange(start: .zero, duration: end))]
     }
