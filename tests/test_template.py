@@ -1,6 +1,7 @@
 import io
 import json
 import shutil
+import subprocess
 import tempfile
 import unittest
 import wave
@@ -88,6 +89,22 @@ class BlankTests(unittest.TestCase):
         self.assertEqual((report['presets'], report['notes'], {track['role'] for track in report['tracks']}),
                          ({}, [], {'video', 'audio'}))
         self.assertEqual(self.clips(self.opened()), placed)
+
+    def test_the_timeline_tells_the_real_facts_of_each_file(self):
+        rates = {'film.mp4': (24, 1), 'camera.mp4': (30000, 1001), 'phone.mp4': (60, 1), 'sound.wav': None}
+        for name, rate in rates.items():
+            source = f'color=s=32x32:r={rate[0]}/{rate[1]}:d=2' if rate else 'sine=duration=2'
+            subprocess.run(['ffmpeg', '-v', 'error', '-f', 'lavfi', '-i', source, str(self.root / name)], check=True)
+        self.server.m_media_add({'paths': [str(self.root / name) for name in rates]})
+        media = {entry.asset.filename: entry.asset for entry in self.server._last.media.values()}
+        for index, (name, rate) in enumerate(rates.items()):
+            self.edit(action='place', asset_id=media[name].id, track_id='v1' if rate else 'a1', start_frame=index * 90)
+        assets = {asset['filename']: asset for asset in self.server.m_timeline_get({})['assets'].values()}
+        self.assertEqual({name: (assets[name]['fps']['num'], assets[name]['fps']['den']) for name, rate in rates.items() if rate},
+                         {name: rate for name, rate in rates.items() if rate})
+        self.assertEqual((assets['sound.wav']['width'], assets['sound.wav']['height']), (0, 0))
+        self.assertEqual({name: asset['duration_s'] for name, asset in assets.items()},
+                         {name: asset.duration_s for name, asset in media.items()})
 
     def test_clips_can_be_moved_and_pasted_onto_the_first_video_track(self):
         media = self.add('holiday.mp4')

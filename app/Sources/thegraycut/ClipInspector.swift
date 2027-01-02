@@ -400,10 +400,12 @@ struct ClipInspector: View {
         if let asset = model.timeline?.assets[assetId] {
             let url = URL(fileURLWithPath: asset.path)
             section("Source file") {
-                info("Size") { Text(verbatim: "\(asset.width) × \(asset.height)").font(.system(size: 12.5, design: .monospaced)) }
-                info("Frame rate") {
-                    Text(String(format: "%.4g fps", Double(asset.fps.num) / Double(max(asset.fps.den, 1)))).font(.system(size: 12.5, design: .monospaced))
-                }.gcRowDivider()
+                if asset.width > 0 {
+                    info("Size") { Text(verbatim: "\(asset.width) × \(asset.height)").font(.system(size: 12.5, design: .monospaced)) }
+                    info("Frame rate") {
+                        Text(String(format: "%.4g fps", Double(asset.fps.num) / Double(max(asset.fps.den, 1)))).font(.system(size: 12.5, design: .monospaced))
+                    }.gcRowDivider()
+                }
                 VStack(alignment: .leading, spacing: 7) {
                     (Text(url.deletingLastPathComponent().path + "/").foregroundColor(GC.text2)
                         + Text(url.lastPathComponent).fontWeight(.semibold).foregroundColor(GC.text))
@@ -414,7 +416,7 @@ struct ClipInspector: View {
                             .buttonStyle(GCButtonStyle(variant: .sm))
                         Kbd("⇧⌘R")
                     }
-                }.padding(.horizontal, 12).padding(.top, 9).padding(.bottom, 10).frame(maxWidth: .infinity, alignment: .leading).gcRowDivider()
+                }.padding(.horizontal, 12).padding(.top, 9).padding(.bottom, 10).frame(maxWidth: .infinity, alignment: .leading).gcRowDivider(asset.width > 0)
             }
         }
     }
