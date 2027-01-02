@@ -40,7 +40,7 @@ of the speaker during screencasts. It is checked by default and saved per projec
 Fill and manual V2 edits prepare framing automatically from several local frames;
 no images are uploaded. The sidebar lists a source only when it needs attention, such
 as no face, missing media or stale framing, with **Prepare** or **Retry**.
-Turning the checkbox off hides the inset in preview and XML without losing framing.
+Turning the checkbox off hides the inset in preview, MP4 and XML without losing framing.
 
 The native timeline has ordered video and audio tracks. Right-click a track header,
 or open its **…** menu, to add a track beside it, rename, move or delete it; the
@@ -119,34 +119,37 @@ trims and export as editable opacity keyframes in Premiere XML.
 The app's Premiere XML export keeps separate source video and audio tracks,
 positions, opacity, zooms, links, track visibility and locks, and the selected
 audio mix with its gains, mutes and fades. Original videos stay linked to their
-current locations. A supporting media folder contains prepared audio and removable
-highlight, dimming and inset passes. Keep the originals and this folder available
-to Premiere. The export window shows progress while preparing effects and media.
-These passes are baked from the exported arrangement, including the clips that
-cover each highlight. Moving, trimming or restacking pictures in Premiere,
-talking-head cuts included, can leave them out of date, so finish those edits in
-the app and export again. Talking-head clips sit inside numbered section nests.
-Audio that crosses a section boundary stays on its original track.
+current locations. The sound is linked to the original files too. Highlights and dimming
+are small movies that the app keeps in `export-assets/highlights/` inside the project.
+When captions are on, a caption movie is saved next to the XML. Keep the originals, the
+project and the files next to the XML available to Premiere. The export window shows
+progress while preparing effects and media. These movies are baked from the exported
+arrangement, including the clips that cover each highlight. Moving, trimming or
+restacking pictures in Premiere, talking-head cuts included, can leave them out of date,
+so finish those edits in the app and export again. Talking-head clips sit inside
+numbered section nests. Audio that crosses a section boundary stays on its original
+track.
 
 The DaVinci Resolve XML export writes the same arrangement as a second file with
 `Resolve` in its name. Import it in Resolve with File > Import > Timeline…. Clips
 arrive flat instead of nested, and the small talking head is a row of cropped clips
 on its own track, without a spare. Resolve does not keep track names. The Premiere
-XML does not change. Both files need the originals and the supporting media folder.
-Import each file into a new Resolve project, because an import can change the size
-of the timelines already in the project. To give a timeline its own size, switch off
-Use Project Settings in its Timeline Settings.
+XML does not change. Both files need the originals, the project and the files next to
+the XML. Import each file into a new Resolve project, because an import can change the
+size of the timelines already in the project. To give a timeline its own size, switch
+off Use Project Settings in its Timeline Settings.
 
-After any edit on the track timeline, MP4 and OTIO cannot reproduce the arrangement
-or audio mix. The Export window shows them as unavailable with that reason; use
-Premiere or DaVinci Resolve XML for those edits. Before that, MP4 rendering
-remains V1-only, without screencasts, and OTIO is video-only; both omit the inset,
-zooms and highlights and report the omission. When some formats are written and others are refused or fail,
-the dialog lists the written files and their warnings, then names each format that
-was not exported and why. A cancelled export lists the files it had already saved.
-Subtitle and text exports follow the narration audio. Real Premiere import and
-listening checks remain necessary; structural XML checks alone do not prove the
-handoff.
+The MP4 shows the same picture and sound as the preview: every track, screencasts,
+motion graphics, zooms, highlights, the small talking head, captions and green screen.
+
+OTIO is video-only. It leaves out the inset, zooms and highlights and reports the
+omission. After any edit on the track timeline, OTIO cannot reproduce the arrangement.
+The Export window then shows it as unavailable with that reason; use Premiere or DaVinci
+Resolve XML instead. When some formats are written and others are refused or fail, the
+dialog lists the written files and their warnings, then names each format that was not
+exported and why. A cancelled export lists the files it had already saved. Subtitle and
+text exports follow the narration audio. Real Premiere import and listening checks
+remain necessary; structural XML checks alone do not prove the handoff.
 
 The app chooses new export names to keep existing files. MP4 rendering stages its
 output and replaces the destination when complete. A cancelled or failed
@@ -185,8 +188,8 @@ folder the app copies the list into that folder and asks before it replaces a
 list you changed there. The **Record list** card in the media bin opens it.
 
 Until takes exist, V1 and A1 stay empty for the talking head, and the timeline
-refuses clips there. Export **Premiere XML** to review this rough arrangement in
-Premiere. MP4 and OTIO stay unavailable until the cut exists.
+refuses clips there. Export **Premiere XML** or **MP4** to review this rough
+arrangement. OTIO stays unavailable until the cut exists.
 
 To change the script before recording, choose **Replace script…** in the media
 bin. Without takes it replaces the project script and refreshes the sections, and

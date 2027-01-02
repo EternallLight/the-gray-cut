@@ -32,7 +32,7 @@ struct CoverageSheet: View {
                                 GCSwitch(isOn: $model.includeTalkingHead, label: "Include small talking head")
                             }.padding(.horizontal, 11).padding(.vertical, 9).gcGroup()
                                 .disabled(!model.canEditTimeline)
-                                .help("Automatically frame the speaker locally and include the inset in preview and Premiere XML.")
+                                .help("Automatically frame the speaker locally and include the inset in preview, MP4 and XML.")
                                 .task { await model.refreshInsetSources() }
                             HStack {
                                 Text("Hide it on every zoomed clip").font(.system(size: 12.5))
