@@ -693,7 +693,11 @@ class Server:
         return sequence_size(last.assets, self._size_media(last), self._stored_size())
 
     def _size_settled(self, last):
-        return bool(self._stored_size() or (self._has_takes() if self._has('talking_head') else _video_clips(last.layout)))
+        return bool(self._stored_size() or (self._has_takes() and self._session.history.active if self._has('talking_head')
+                                            else _video_clips(last.layout)))
+
+    def _keeps_size(self, last, size):
+        return size == self._size(last) and bool(self._size_settled(last) or sequences.size_problem(*size, self._has('talking_head')))
 
     def _main_size(self, last):
         if self._sequence() == MAIN:
@@ -912,14 +916,13 @@ class Server:
         return reply
 
     def _resize_open(self, p):
-        is_open = p["id"] == self._sequence()
-        if any(row["id"] == p["id"] and (row["width"], row["height"]) == (p.get("width"), p.get("height")) for row in self._sequence_list()):
-            if not is_open:
+        size = p.get("width"), p.get("height")
+        if p["id"] != self._sequence():
+            if any(row["id"] == p["id"] and (row["width"], row["height"]) == size for row in self._sequence_list()):
                 return {}
-            if self._size_settled(self._need_last()):
-                return self._edit_result()
-        if not is_open:
             raise RpcError(INVALID_EDIT, "Open the sequence to change its size.")
+        if self._keeps_size(self._need_last(), size):
+            return self._edit_result()
         self._refuse_while_job(self._SEQUENCE_SAFE_JOBS)
         return self.m_edits_apply({"kind": "resize", **{key: p[key] for key in ("width", "height", "expected_revision") if key in p}})
 
@@ -3935,7 +3938,7 @@ class Server:
             raise RpcError(INVALID_EDIT, "An opening step is written only when a sequence is made.")
         if op.get('kind') == 'resize':
             size = op.get('width'), op.get('height')
-            if size == self._size(last) and self._size_settled(last):
+            if self._keeps_size(last, size):
                 return self._edit_result()
             op = self._resize_op(last, size)
         if op.get('kind') == 'put_back':

@@ -369,6 +369,14 @@ class SequenceSizeTests(ProjectSteps, unittest.TestCase):
                 self.open(takes=True)
                 self.assertEqual([(c['motion']['offset_x'], c['motion']['offset_y']) for c in video()], [offset] * 2)
 
+    def test_a_size_picked_for_an_unedited_cut_stays_when_the_take_changes(self):
+        media(self.root / '1.mp4', '640x360')
+        self.open(takes=True)
+        self.server.m_sequences_update({'id': MAIN, 'width': 640, 'height': 360})
+        media(self.root / '1.mp4', '128x72')
+        self.open(takes=True)
+        self.assertEqual((self.size(), self.exported()), ((640, 360),) * 2)
+
     def test_an_edited_cut_keeps_its_size_when_the_take_changes(self):
         self.open(takes=True)
         media(self.root / '1.mp4', '64x36')

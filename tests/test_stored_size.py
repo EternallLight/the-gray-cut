@@ -300,6 +300,18 @@ class StoredSizeTests(unittest.TestCase):
                 self.resize(HD)
                 self.assertEqual(self.server._session.history.revision, revision)
 
+    def test_a_name_is_saved_with_a_shown_size_that_cannot_be_picked(self):
+        for blank, name in ((True, 'big.mp4'), (True, 'huge.mp4'), (False, 'phone.mp4')):
+            with self.subTest(blank=blank, name=name):
+                self.root = Path(tempfile.mkdtemp(dir=self.root))
+                self.start(blank)
+                self.add(name)
+                self.assert_empty_size(SIZES[name])
+                revision = self.server._session.history.revision
+                self.resize(SIZES[name], name='New name')
+                self.assertEqual((self.row(MAIN)['name'], self.server._session.history.revision), ('New name', revision))
+                self.assert_empty_size(SIZES[name])
+
     def test_a_first_clip_above_the_limit_gives_a_smaller_size_of_the_same_shape(self):
         self.start()
         self.add('huge.mp4')
