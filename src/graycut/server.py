@@ -50,7 +50,7 @@ from .export_safety import validate_export_paths
 from .export_srt import (SubtitleStyle, chapter_starts, srt_text, write_chapters, write_transcript_srt, write_transcript_txt,
                          write_words_srt, write_words_txt, section_starts)
 from . import template
-from .export_xmeml import TIMEBASE, sequence_size, sequence_spec, write_xmeml
+from .export_xmeml import TIMEBASE, sequence_size, write_xmeml
 from .finishing import Finishing, graphics_modes, load_kit, manifest_path
 from .ingest import validate_recording_ids
 from .pipeline import (AUTOSCRIPT_MD, RETOLD_MD, AlignState, _text_sha, build_segments, derived_notes, derived_script_state,
@@ -153,6 +153,10 @@ def _subtitle_style(raw) -> SubtitleStyle:
 
 def _hidden_assets(media_bin) -> frozenset:
     return frozenset(media_bin.entries[media_id].asset.id for media_id in media_bin.hidden)
+
+
+def _video_clips(layout):
+    return [clip for clip in (layout or {}).get('clips', ()) if clip['kind'] == 'video']
 
 
 def _saved_shorts_layout(item):
@@ -675,13 +679,50 @@ class Server:
             return sequence_id
 
     def _stored_size(self):
+        history = getattr(self._session, 'history', None)
+        return history and sequences.stored_size(self._session.project, self._sequence(), history.active)
+
+    def _size(self, last):
+        return sequence_size(last.assets, self._size_media(last), self._stored_size())
+
+    def _main_size(self, last):
         if self._sequence() == MAIN:
+            return self._size(last)
+        try:
+            stored = sequences.stored_size(self._session.project, MAIN)
+        except HistoryError:
+            stored = None
+        return sequence_size(last.assets, self._size_media(last), stored)
+
+    def _size_to_keep(self, ctx, state, history, had_clips):
+        if self._sequence() != MAIN or ctx.frame_size or not history.active:
             return None
-        item = sequences.entry(self._session.project, self._sequence())
-        return item['width'], item['height']
+        if self._has('talking_head'):
+            takes = {key: asset for key, asset in state.assets.items() if not asset.is_external and asset.width > 0}
+            return (sequence_size(takes), history.active[0]['id']) if takes else None
+        videos = _video_clips(state.layout)
+        if not videos:
+            return None
+        if had_clips:
+            return sequence_size(state.assets, self._size_media(state)), history.active[0]['id']
+        lanes = [track['id'] for track in state.layout['tracks']]
+        first = min(videos, key=lambda clip: (lanes.index(clip['track_id']), clip['start_frame']))
+        return sequence_size({first['asset_id']: state.assets[first['asset_id']]}), history.active[-1]['id']
+
+    def _adopt_size(self, base, ctx, state, history, had_clips):
+        kept = self._size_to_keep(ctx, state, history, had_clips)
+        if kept is None:
+            return None
+        ctx.frame_size = kept[0]
+        again = self._replay_history(history, SimpleNamespace(base=base, ctx=ctx))
+        if (again.layout, again.log) == (state.layout, state.log):
+            return kept
+        ctx.frame_size = None
+        return None
 
     def _is_tall(self):
-        return self._session is not None and self._has('talking_head') and self._stored_size() == sequences.TALL
+        return (self._session is not None and self._sequence() != MAIN and self._has('talking_head')
+                and self._stored_size() == sequences.TALL)
 
     def _shorts_layout(self):
         if not self._is_tall():
@@ -702,9 +743,6 @@ class Server:
 
     def _export_name(self):
         return None if self._sequence() == MAIN else self._sequence_name(self._sequence())
-
-    def _canvas(self, last):
-        return self._stored_size() or sequence_spec(last.assets)
 
     def _first_only(self, thing):
         if self._sequence() != MAIN:
@@ -731,7 +769,7 @@ class Server:
 
     def _sequence_list(self):
         session, last = self._need_session(), self._last
-        size = (sequence_size(last.assets, self._visible_media(last.media).values()) if last is not None else (None, None))
+        size = self._main_size(last) if last is not None else (None, None)
         listed = []
         for item in sequences.load_sequences(session.project):
             entry = {"id": item["id"], "name": item["name"], "width": item.get("width", size[0]),
@@ -787,7 +825,7 @@ class Server:
         if shape == "tall":
             size = sequences.TALL
         elif shape == "wide":
-            w, h = sequence_size(last.assets, self._size_media(last))
+            w, h = self._main_size(last)
             size = (w, h) if w * 9 == h * 16 else (1920, 1080)
         op = sequence_start_op(ReplayState([], [], {}), last.ctx, last.assets, last.st.script_sha,
                                session.history.source_generation, keep_tracks=False)
@@ -807,7 +845,7 @@ class Server:
         state = replay_edits(last.base, session.history.active, replace(last.ctx, graphics=None))
         op = sequence_start_op(state, last.ctx, state.assets, last.st.script_sha,
                                session.history.source_generation, keep_tracks=True)
-        size = self._stored_size() or sequence_size(last.assets, self._size_media(last))
+        size = self._size(last)
         next_id = max(session.history.next_id, *(load_history(session.project, entry["id"]).next_id
                                                  for entry in sequences.load_sequences(session.project)))
         return self._add_sequence(op, f"{item['name'][:95]} copy", size, item["captions"],
@@ -1071,7 +1109,25 @@ class Server:
         t0 = time.perf_counter()
         with self._publish():
             self._points = {}
-        return self._open_sequence(self._prepare_source(), t0)
+        source = self._prepare_source()
+        if self._sequence() != MAIN:
+            self._keep_main_size()
+        return self._open_sequence(source, t0)
+
+    def _keep_main_size(self):
+        try:
+            if sequences.stored_size(self._session.project, MAIN) or not load_history(self._session.project).active:
+                return
+            child = self._short_worker(MAIN)
+        except HistoryError:
+            return
+        try:
+            child._open_sequence(child._source, time.perf_counter(), shared=False)
+        except (RpcError, ValueError, OSError):
+            pass
+        finally:
+            child._waveform_pool.shutdown(wait=False)
+            child._audio_pool.shutdown(wait=False)
 
     def _prepare_source(self):
         self._cancel.check()
@@ -1183,6 +1239,7 @@ class Server:
                 state = trial
         if history is not s.history:
             history = replace(history, revision=s.history.revision + 1)
+        kept_size = self._adopt_size(base, ctx, state, history, True)
         segments, edit_log, assets = state.segments, state.log, state.assets
         st.corrected = corrected_stream(ctx, state.corrections)
         audit_post_edit(segments, st.spoken_by_asset, span_by_id, ctx.tokens)
@@ -1211,6 +1268,8 @@ class Server:
         def publish():
             if history is not s.history:
                 save_history(s.project, history, s.history.revision, self._sequence())
+            if kept_size is not None:
+                sequences.store_main_size(s.project, *kept_size)
             if shared and not history.source_generation:
                 publish_derived_script(s.project, st)
                 self._source.st.derived_script = None
@@ -1519,7 +1578,7 @@ class Server:
         # the replay registry, not st.by_id: it carries insert-op external assets
         result = render(last.segments, last.assets, out,
                         str(Path(self._session.project) / "cache"),
-                        log=self._progress, cancel=self._cancel)
+                        log=self._progress, cancel=self._cancel, size=self._size(last))
         appearances, _, warnings = inset_appearances(
             self._session.project, last.segments, getattr(last, "overlays", ()), last.assets, TIMEBASE)
         export_warnings = list(warnings)
@@ -1598,7 +1657,7 @@ class Server:
         # the replay registry, not st.by_id: it carries insert-op external assets
         return {**self._inset_wire(serialize_timeline(last.segments, last.assets,
                                                       overlays=getattr(last, "overlays", ()), layout=self._track_layout(last),
-                                                      media=self._visible_media(getattr(last, "media", {})).values(),
+                                                      media=self._size_media(last),
                                                       size=self._stored_size(), effects=not self._is_tall())),
                 "sequence": self._sequence(),
                 "absorbed_spans": {str(k): v for k, v in self._absorbed().items()},
@@ -1853,6 +1912,11 @@ class Server:
         last = self._last
         if state is None:
             state = self._replay_history(self._session.history)
+        last.ctx.frame_size = self._stored_size()
+        kept_size = self._adopt_size(last.base, last.ctx, state, self._session.history,
+                                     bool(_video_clips(getattr(last, 'layout', None))))
+        if kept_size is not None:
+            sequences.store_main_size(self._session.project, *kept_size)
         last.checkpoint = (self._session.history, state.checkpoint)
         last.behind = state.behind
         last.transcript = None
@@ -2123,7 +2187,7 @@ class Server:
         from .shorts import audible_narration, digest_context, narration_sentences, refuse_narration, sentence_edges, take_envelope
         with self._state_lock:
             session, last = self._need_session(), self._need_last()
-            w, h = sequence_size(last.assets, self._visible_media(last.media).values(), self._stored_size())
+            w, h = self._size(last)
             if w <= h:
                 raise RpcError(INVALID_EDIT, "Find shorts works on a wide sequence.")
             layout = getattr(last, 'layout', None)
@@ -2972,7 +3036,7 @@ class Server:
             run = BrollRun(session.project, [s for s in effective if s.id in targets],
                            [s for s in slots if s.section_id in targets], last.media, last.overlays, session.history,
                            settings['notes'], self._cancel, lambda event: self._notify('broll.progress', event),
-                           words=self._broll_words(effective, data), sequence=self._canvas(last), sequence_id=self._sequence(),
+                           words=self._broll_words(effective, data), sequence=self._size(last), sequence_id=self._sequence(),
                            script=sections_text(effective), emphasis_targets=targets, neighbours=neighbours,
                            update=update, run_id=run_id, hidden=session.bin.hidden)
             run.update_layout = deepcopy(last.layout)
@@ -3162,7 +3226,7 @@ class Server:
         run = BrollRun(session.project, chosen, slots, last.media, protected, session.history,
                        load_settings(session.project)['notes'], self._cancel,
                        lambda event: self._notify('broll.progress', {k: v for k, v in event.items() if k != 'clips'}),
-                       words=words, sequence=self._canvas(last), sequence_id=self._sequence(), script=md, plan=True, keep=True, hidden=session.bin.hidden,
+                       words=words, sequence=self._size(last), sequence_id=self._sequence(), script=md, plan=True, keep=True, hidden=session.bin.hidden,
                        only_assets={f['asset_id'] for f in availability['files']}, section_assets=section_assets, run_id=keep_id)
         run.configure_sources(self._engine, session.model, tuple(session.vocabulary))
         run.commit_guard = guard
@@ -3232,7 +3296,7 @@ class Server:
             emphasis = BrollRun(session.project, [s for s in sections if s.id in targets],
                 [s for s in self._broll_slots(sections) if s.section_id in targets], last.media, last.overlays,
                 session.history, load_settings(session.project)['notes'], self._cancel,
-                lambda event: self._notify('broll.progress', event), sequence=self._canvas(last), sequence_id=self._sequence(),
+                lambda event: self._notify('broll.progress', event), sequence=self._size(last), sequence_id=self._sequence(),
                 words=self._broll_words(sections), script=md, emphasis_targets=targets, neighbours=neighbours, update=update,
                 hidden=session.bin.hidden)
             emphasis.update_layout, emphasis.update_assets = deepcopy(last.layout), deepcopy(last.assets)
@@ -3445,7 +3509,7 @@ class Server:
             if data is not None and not added:
                 raise RpcError(INVALID_PARAMS, f"The section script {data['filename']} replaced the original script")
             slots = [s for s in self._broll_slots(effective, data) if s.section_id in selected]
-            on_cut = ({'cut': (slots, self._broll_words(effective, data)), 'sequence': self._canvas(last)}
+            on_cut = ({'cut': (slots, self._broll_words(effective, data)), 'sequence': self._size(last)}
                       if slots and update is None else {})
             try:
                 plan_project(session.project, p['provider'], p['model'], script=session.script, added=added,
@@ -3493,7 +3557,7 @@ class Server:
         run = BrollRun(session.project, sections, [s for s in self._broll_slots(effective, data) if s.section_id in selected],
                        last.media, run_overlays, session.history, settings['notes'], self._cancel,
                        progress, redo=p.get('redo'),
-                       words=self._broll_words(effective, data), sequence=self._canvas(last), sequence_id=self._sequence(),
+                       words=self._broll_words(effective, data), sequence=self._size(last), sequence_id=self._sequence(),
                        script=sections_text(effective),
                        plan_script=script_contents if main and (data is None or added) else None, update=update,
                        hidden=session.bin.hidden, only_assets=only, emphasis=not self._is_tall(),
@@ -3553,7 +3617,7 @@ class Server:
                                 progress=lambda event: self._notify('broll.progress', event), cancel=self._cancel,
                                 replaces=replaces, commit_guard=self._commit_guard(session), run_id=run_id,
                                 section_ids=selected, protected=self._plan_protected_clips(replaces if replaces is not None else selected, cut is not None),
-                                **({'cut': cut, 'sequence': self._canvas(last)} if cut else {}),
+                                **({'cut': cut, 'sequence': self._size(last)} if cut else {}),
                                 previous_plan=effective_plan(session.project, session.history, self._brief_script(data)))
             with self._state_lock:
                 graphics_scenes.clear(session.project)
@@ -4157,8 +4221,7 @@ class Server:
         appearances, _, _ = inset_appearances(project, last.segments, getattr(last, "overlays", ()), last.assets,
                                               TIMEBASE, layout=layout)
         modes = graphics_modes(project, last.assets)
-        report = cut_report(layout, last.assets,
-                            sequence_size(last.assets, self._visible_media(getattr(last, "media", {})).values(), self._stored_size()),
+        report = cut_report(layout, last.assets, self._size(last),
                             chapters, [(item.start_frame, item.end_frame) for item in appearances],
                             frozenset(asset_id for asset_id, mode in modes.items() if mode == "overlay"))
         return {**report, "line": numbers_line(report["numbers"])}

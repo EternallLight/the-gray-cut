@@ -2612,7 +2612,9 @@ final class AppModel: ObservableObject {
         // across an edit (clamped to the new total), so it never jumps on
         // screen — content shifts underneath it instead
         let newS = min(playheadS, r.timeline.totalSeconds)
+        let resized = timeline.map { $0.sequenceFormat != r.timeline.sequenceFormat } ?? false
         timeline = r.timeline
+        if resized { Task { await refreshSequences() } }
         if let gap = selectedTrackGap, trackGap(on: gap.trackId, at: gap.startFrame) != gap { clearSelection() }
         let replyClips = r.timeline.trackLayout?.clips ?? []
         landingClips.removeAll { clip in

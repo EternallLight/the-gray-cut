@@ -116,6 +116,7 @@ extension AppModel {
                 let result = try await engine.call("media.add", params, as: EditResult.self)
                 guard self.engine === engine else { return }
                 await applyEditResult(result)
+                if activeSequenceID != MainSequence.id { await refreshSequences() }
                 scheduleBrollWork()
             } catch {
                 showError("Could not add media: \(error)", from: engine)
@@ -148,6 +149,7 @@ extension AppModel {
                 let result = try await engine.call("media.hide", ["media_id": id], as: EditResult.self)
                 guard self.engine === engine else { return }
                 await applyEditResult(result)
+                if activeSequenceID != MainSequence.id { await refreshSequences() }
             } catch { showError("Could not hide media: \(error)", from: engine) }
         }
     }
