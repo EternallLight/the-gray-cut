@@ -138,11 +138,11 @@ private func checkSwitchedOffSound(root: URL) async throws {
     print("PASS  switched-off sound is not prepared; switching it on while playing prepares it once and playback resumes")
 }
 
-private func mixedSamples(_ asset: AVAsset, _ mix: AVAudioMix?, from start: Int = 0, frames: Int = 90) throws -> [Float] {
+private func mixedSamples(_ asset: AVAsset, _ mix: AVAudioMix?, from start: Int = 0, frames: Int = 90, channels: Int = 1) throws -> [Float] {
     let reader = try AVAssetReader(asset: asset)
     reader.timeRange = CMTimeRange(start: CMTime(value: Int64(start), timescale: 30), duration: CMTime(value: Int64(frames), timescale: 30))
     let output = AVAssetReaderAudioMixOutput(audioTracks: (asset as SyncTrackAccess).tracks(withMediaType: .audio),
-        audioSettings: [AVFormatIDKey: kAudioFormatLinearPCM, AVSampleRateKey: 48000, AVNumberOfChannelsKey: 1,
+        audioSettings: [AVFormatIDKey: kAudioFormatLinearPCM, AVSampleRateKey: 48000, AVNumberOfChannelsKey: channels,
                         AVLinearPCMBitDepthKey: 32, AVLinearPCMIsFloatKey: true, AVLinearPCMIsNonInterleaved: false])
     output.audioMix = mix
     try check(reader.canAdd(output), "cannot read mixed audio")
@@ -244,8 +244,8 @@ private func checkExportedGain(root: URL) async throws {
                                  [soundClip(on: "a1", frames: 60)], source: source, boosted: try gained(source, 12))
     let preview = try buildTrackComposition(timeline, layout: timeline.trackLayout!)
     try await writeNativeMovie(timeline, to: movie)
-    let shown = try level(mixedSamples(preview.comp, preview.audio, from: 6, frames: 48))
-    let exported = try level(mixedSamples(AVURLAsset(url: movie), nil, from: 6, frames: 48))
+    let shown = try level(mixedSamples(preview.comp, preview.audio, from: 6, frames: 48, channels: 2))
+    let exported = try level(mixedSamples(AVURLAsset(url: movie), nil, from: 6, frames: 48, channels: 2))
     let difference = 20*log10(exported/shown)
     print("AUDIO  +3 dB level in the preview \(shown); in the exported movie \(exported); difference \(difference) dB")
     try check(abs(difference) < 0.1, "the exported movie is \(difference) dB away from the preview")
