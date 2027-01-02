@@ -7,7 +7,7 @@ from pathlib import Path
 
 from broll_fixtures import tiny_media
 from graycut import chat, template
-from graycut.sequences import MAIN
+from graycut.sequences import MAIN, load_sequences, save_sequences
 from graycut.server import Server
 
 SIZES = {'big.mp4': (64, 36), 'small.mp4': (32, 18), 'phone.mp4': (36, 64)}
@@ -28,9 +28,9 @@ class StoredSizeTests(unittest.TestCase):
         self.role = {} if blank else {'role': 'screencast'}
         self.open()
 
-    def open(self):
+    def open(self, sequence=MAIN):
         self.server = Server(io.StringIO())
-        self.server.m_project_open({'project': str(self.project), 'inputs': []})
+        self.server.m_project_open({'project': str(self.project), 'inputs': [], 'sequence': sequence})
         self.server._align()
 
     def add(self, *names):
@@ -126,6 +126,35 @@ class StoredSizeTests(unittest.TestCase):
         self.server._move_history(-1)
         self.server.m_sequences_open({'id': other})
         self.assertEqual(self.label(), SIZES['small.mp4'])
+
+    def test_an_old_project_that_opens_on_another_sequence_keeps_its_size(self):
+        self.start()
+        self.add('small.mp4', 'big.mp4')
+        self.place('small.mp4')
+        other = self.server.m_sequences_create({'name': 'Other', 'width': 640, 'height': 360})['sequence']['id']
+        entries = load_sequences(self.project)
+        del entries[0]['size']
+        save_sequences(self.project, entries)
+        self.open(other)
+        self.hide('small.mp4')
+        self.assertEqual(self.label(), SIZES['small.mp4'])
+        self.server.m_sequences_open({'id': MAIN})
+        self.assert_size('small.mp4')
+
+    def test_a_damaged_first_sequence_does_not_hide_the_others(self):
+        self.start()
+        self.add('small.mp4')
+        self.place('small.mp4')
+        other = self.server.m_sequences_create({'name': 'Other', 'width': 640, 'height': 360})['sequence']['id']
+        (self.project / 'edits.json').write_text('{')
+        for saved in (True, False):
+            with self.subTest(saved=saved):
+                if not saved:
+                    entries = load_sequences(self.project)
+                    del entries[0]['size']
+                    save_sequences(self.project, entries)
+                self.open(other)
+                self.assertEqual([row['id'] for row in self.server.m_sequences_list({})['sequences']], [MAIN, other])
 
     def test_a_size_that_would_drop_an_old_edit_is_not_kept(self):
         self.start()

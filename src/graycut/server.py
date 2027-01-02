@@ -688,7 +688,11 @@ class Server:
     def _main_size(self, last):
         if self._sequence() == MAIN:
             return self._size(last)
-        return sequence_size(last.assets, self._size_media(last), sequences.stored_size(self._session.project, MAIN))
+        try:
+            stored = sequences.stored_size(self._session.project, MAIN)
+        except HistoryError:
+            stored = None
+        return sequence_size(last.assets, self._size_media(last), stored)
 
     def _size_to_keep(self, ctx, state, history, had_clips):
         if self._sequence() != MAIN or ctx.frame_size or not history.active:
@@ -1105,7 +1109,25 @@ class Server:
         t0 = time.perf_counter()
         with self._publish():
             self._points = {}
-        return self._open_sequence(self._prepare_source(), t0)
+        source = self._prepare_source()
+        if self._sequence() != MAIN and not self._has('talking_head'):
+            self._keep_main_size()
+        return self._open_sequence(source, t0)
+
+    def _keep_main_size(self):
+        try:
+            if sequences.stored_size(self._session.project, MAIN) or not load_history(self._session.project).active:
+                return
+            child = self._short_worker(MAIN)
+        except HistoryError:
+            return
+        try:
+            child._open_sequence(child._source, time.perf_counter(), shared=False)
+        except (RpcError, ValueError, OSError):
+            pass
+        finally:
+            child._waveform_pool.shutdown(wait=False)
+            child._audio_pool.shutdown(wait=False)
 
     def _prepare_source(self):
         self._cancel.check()
