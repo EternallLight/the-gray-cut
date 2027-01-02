@@ -354,7 +354,6 @@ private func standardRange(_ buffer: CVPixelBuffer) -> CIImage {
 }
 
 // Core Image's own HDR brightness changes with the build SDK.
-// Scales by the brightest channel, because a per-channel roll-off shifts hues.
 private let hdrKernel = CIColorKernel(source: """
 kernel vec4 hdrToStandard(__sample pixel, float isPQ) {
     vec3 e = clamp(pixel.rgb, 0.0, 1.0);
