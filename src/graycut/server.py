@@ -490,6 +490,8 @@ class Server:
             "graphics.job.choose": (self.m_graphics_job_choose, False),
             "graphics.discard_unfinished": (self.m_graphics_discard_unfinished, False),
             "media.hide": (self.m_media_hide, False),
+            "files.missing": (self.m_files_missing, False),
+            "files.find": (self._find_file, True),
             "media.prepare": (self._prepare_media, True),
             "media.enable": (self.m_media_enable, False),
             "broll.sections": (self.m_broll_sections, False),
@@ -584,7 +586,7 @@ class Server:
     _TIMELINE_JOBS = {"align": "Build cut", "ai.prepare": "the AI edit", "ai.run": "the AI edit",
                       "motion_graphics.import": "the graphics import", "broll.run": "Plan Coverage",
                       "broll.keep": "Keep and add", "plan.coverage": "Plan Coverage", "broll.emphasize": "Zooms and highlights",
-                      "shorts.find": "Find shorts", "camera.run": "the camera"}
+                      "shorts.find": "Find shorts", "camera.run": "the camera", "files.find": "Find files"}
 
     # ---- wire I/O ----
     def _write(self, obj: dict) -> None:
@@ -2378,7 +2380,7 @@ class Server:
                                                'Put the old file back, or save the new recording under a new name and add that.')
             visible = {key: entry for key, entry in self._visible_media().items() if key not in replaced}
             entries = [entry if entry.id in replaced else session.bin.entries.get(entry.id, entry)
-                       for entry in register_media(paths, role, visible, TIMEBASE, session.inputs, session.template)]
+                       for entry in register_media(paths, role, visible, TIMEBASE, session.inputs, session.template, session.bin.entries)]
             _validate_membership(entries, visible)
         except (ValueError, OSError) as exc:
             raise RpcError(INVALID_PARAMS, str(exc)) from exc
@@ -2421,6 +2423,25 @@ class Server:
         self._rebuild_after_bin_change(change_bin(self._session.project, lambda b: Bin(
             b.entries | {media_id: b.entries.get(media_id, entry)}, b.hidden | {media_id})))
         return self._edit_result()
+
+    def m_files_missing(self, p):
+        from .find_files import missing_files
+        return {'files': missing_files(self._context_project(p))}
+
+    def _find_file(self, p):
+        from .find_files import find_file
+        project = self._context_project(p)
+        if not isinstance(p.get('id'), str) or not isinstance(p.get('path'), str) or not Path(p['path']).is_absolute():
+            raise RpcError(INVALID_PARAMS, 'id must be a missing file and path an absolute path')
+        try:
+            found = find_file(project, p['id'], p['path'], self._cancel, lambda event: self._notify('files.progress', event))
+        except ValueError as exc:
+            raise RpcError(INVALID_PARAMS, str(exc)) from exc
+        finally:
+            with self._publish():
+                if self._session is not None and (media_bin := load_bin(project)) != self._session.bin:
+                    self._rebuild_after_bin_change(media_bin)
+        return {'found': found, **self.m_files_missing(p)}
 
     def m_motion_graphics_import(self, p):
         self._first_only("The graphics import")
