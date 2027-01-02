@@ -15,6 +15,8 @@ func renderTimelineStill(_ timeline: Timeline, at seconds: Double, crop: [Double
         } else {
             (composition, video, _) = try buildComposition(timeline)
         }
+        // AVFoundation ends the app when no video track is left.
+        guard !composition.tracks(withMediaType: .video).isEmpty else { throw AppError("There is no picture on the timeline.") }
         let lastFrame = max(0, timeline.totalSeconds - 1 / Double(timeline.timebase))
         let generator = AVAssetImageGenerator(asset: composition)
         generator.videoComposition = video
