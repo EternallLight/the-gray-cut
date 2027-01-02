@@ -1,7 +1,3 @@
-"""The first word of a spoken line stays in the cut and in the Edited list.
-
-    uv run python tests/test_first_word.py
-"""
 from __future__ import annotations
 
 import json
@@ -13,14 +9,15 @@ import wave
 from contextlib import redirect_stdout
 from io import StringIO
 from pathlib import Path
+from types import SimpleNamespace
 from unittest.mock import patch
 
 import numpy as np
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "src"))
 
-from graycut import asr
-from graycut.models import Asset
+from graycut import asr, trim
+from graycut.models import Asset, EditSegment, SpokenToken
 from graycut.pipeline import build_segments
 from graycut.source import save_generation, source_state
 from graycut.transcript import cues
@@ -41,6 +38,8 @@ STARTS_IN_LAST_WORD = ([*HARBOR, ("In", 2.46, 3.16), *_shift(EVENING, -7.4)], [(
                        (3.03, 3.16))
 ONE_WORD_LINE = ([*HARBOR, ("Yes.", 2.6, 3.18), ("In", 3.9, 4.16), *_shift(EVENING, -6.4)],
                  [(0.97, 2.52), (2.85, 3.2), (3.97, 5.95)], (2.85, 3.18))
+PAUSE_AFTER_IT = ([*HARBOR, ("So,", 2.6, 3.5), *_shift(EVENING, -6.84)], [(0.97, 2.52), (3.1, 3.52), (3.7, 5.52)],
+                  (3.1, 3.5))
 
 
 def _take(folder, regions):
@@ -99,6 +98,25 @@ def test_line_of_one_word():
     _check(ONE_WORD_LINE)
 
 
+def test_first_word_with_a_pause_after_it():
+    _check(PAUSE_AFTER_IT)
+
+
+def test_a_cut_that_lost_nothing_stays_where_it_was():
+    segments, _ = _cut(SHORT_PAUSE, True)
+    assert [(round(s.source_in_s, 2), round(s.source_out_s, 2)) for s in segments] == [(0.87, 2.83), (2.83, 6.45)]
+
+
+def test_a_dropped_first_try_stays_out():
+    words = [("If", 2.62, 2.72), ("the", 3.24, 3.38), ("project", 3.38, 3.78), ("matters,", 12.3, 12.68)]
+    spoken = [SpokenToken(i, "1", start, end, text, 0.99) for i, (text, start, end) in enumerate(words)]
+    spoken[0].voiced = (3.17, 3.24)
+    for cut, kept in ((3.24, 3.07), (9.47, 9.47)):
+        clip = EditSegment("1", 1, cut, 13.0, 100, 250, 0.9, [], [], [], "1")
+        trim._keep_edge_words([clip], [(clip, 0, 4, spoken)], {"1": SimpleNamespace(duration_s=20.0)})
+        assert round(clip.source_in_s, 2) == kept, (cut, clip.source_in_s)
+
+
 def test_word_that_really_ends_before_the_pause_stays_there():
     regions = [(0.97, 2.52), (3.03, 4.95)]
     assert asr.voiced_part(2.4, 3.1, regions, " their") is None
@@ -116,7 +134,7 @@ def test_first_word_of_a_clip_in_a_project_cut_by_hand():
         take = Asset(id="1", path="/m/1.mp4", filename="1.mp4", duration_s=14.0, r_frame_rate="30/1",
                      avg_frame_rate="30/1", timebase=30, width=64, height=36, audio_sample_rate=RATE,
                      audio_channels=1, sha256="x")
-        spoken = [asr.SpokenToken(i, "1", start, end, f" {text}", 0.99) for i, (text, start, end) in enumerate(words)]
+        spoken = [SpokenToken(i, "1", start, end, f" {text}", 0.99) for i, (text, start, end) in enumerate(words)]
         generation = save_generation(tmp, [take], {"1": spoken}, {"1": regions}, "local", "m", [])
         saved = json.loads((Path(tmp) / "sources" / f"{generation}.json").read_text())
         assert "voiced" not in saved["words"]["1"][0], "an older app cannot open this project"

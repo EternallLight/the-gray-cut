@@ -13,7 +13,7 @@ from types import SimpleNamespace
 from . import trim
 from .ai_edit import _tool
 from .ai_provider import run_provider
-from .models import middle
+from .models import voice
 from .scorer import ScoringContext
 from .store import atomic_write
 from .tracks import narration_segments, semantic_origin
@@ -107,7 +107,7 @@ def narration_sentences(layout, segments, streams, intro_assets):
         last_asset = narration[int(words[-1]['seg_id'])][0].asset_id
         sentences.append(Sentence(number, block, ' '.join(w['text'] for w in words), words[0]['start_ms'],
                                   words[-1]['end_ms'], clips, (first_asset, first.start, first.end),
-                                  (last_asset, last.start, last.end), words[0]['span_id']))
+                                  (last_asset, last.start, voice(last)[1]), words[0]['span_id']))
     return sentences
 
 
@@ -318,7 +318,7 @@ def _inside(value, r):
 def word_digest(ctx, ranges, corrections):
     base = source_words(ctx.spoken_by_asset) if ctx.source_generation else ctx.corrected
     kept = [[[w.idx, w.span_id, w.text.strip(), round(w.start, 3), round(w.end, 3)]
-             for w in base.get(r['asset_id'], []) if _inside(middle(w), r)] for r in ranges]
+             for w in base.get(r['asset_id'], []) if _inside((w.start + w.end) / 2, r)] for r in ranges]
     fixes = [dict(fix, script_sha=ctx.script_sha) if fix.get('scripted') else dict(fix) for fix in corrections]
     fixed = None
     for index, fix in enumerate(fixes):

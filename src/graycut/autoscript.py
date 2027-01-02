@@ -12,7 +12,7 @@ from itertools import groupby
 
 from rapidfuzz import fuzz
 
-from .models import Asset, Attempt, EditSegment, ScriptToken, Sentence, SpokenToken, middle, normalize
+from .models import Asset, Attempt, EditSegment, ScriptToken, Sentence, SpokenToken, middle, normalize, voice
 from .reconciler import FILLERS, START_MIN
 from .script_norm import _COMMENT, _SKIP_SECTION, MD_LEADERS
 
@@ -99,7 +99,7 @@ def drop_opener(sentence: list[SpokenToken], pause_after: float) -> list[SpokenT
     if n == len(sentence):
         return [] if pause_after >= RESTART_PAUSE_S else sentence
     cut = max((m for m in range(1, n + 1)
-               if sentence[m].start - sentence[m - 1].end >= RESTART_PAUSE_S), default=0)
+               if sentence[m].start - voice(sentence[m - 1])[1] >= RESTART_PAUSE_S), default=0)
     return drop_fillers(sentence[cut:]) if cut else sentence
 
 
@@ -189,7 +189,7 @@ def clean_sentences(sentences: list[list[SpokenToken]], aliases: Aliases | None 
                     repeats: list[list[SpokenToken]] | None = None) -> list[list[SpokenToken]]:
     """Sentences with abandoned re-reads and edge fillers removed; empties disappear."""
     kept = drop_false_starts(sentences, aliases, repeats)
-    pauses = [b[0].start - a[-1].end for a, b in zip(kept, kept[1:])] + [float("inf")]
+    pauses = [b[0].start - voice(a[-1])[1] for a, b in zip(kept, kept[1:])] + [float("inf")]
     cleaned = (drop_opener(drop_fillers(s), pause) for s, pause in zip(kept, pauses))
     return [s for s in cleaned if s]
 
