@@ -1,5 +1,4 @@
 import AVFoundation
-import Darwin
 import Foundation
 
 extension Timeline {
@@ -18,7 +17,22 @@ extension Timeline {
     }
 }
 
-func writeNativeMovie(_ timeline: Timeline, to destination: URL, progress: @escaping @Sendable (Double) -> Void = { _ in }) async throws {
+struct MP4Settings {
+    let width: Int
+    let height: Int
+    let format: AVVideoCodecType
+    let videoRate: Int
+    let soundRate: Int
+
+    static func youTube(_ sequence: SequenceFormat) -> MP4Settings {
+        let pixels = Double(sequence.width*sequence.height)/Double(1920*1080)
+        return MP4Settings(width: sequence.width, height: sequence.height, format: .h264,
+                           videoRate: Int(10_000_000*pixels*(sequence.fps > 30 ? 1.5 : 1)), soundRate: 320_000)
+    }
+}
+
+func writeNativeMovie(_ timeline: Timeline, to destination: URL, settings: MP4Settings? = nil,
+                      progress: @escaping @Sendable (Double) -> Void = { _ in }) async throws {
     let files = FileManager.default
     let target = destination.resolvingSymlinksInPath()
     let targetID = try? target.resourceValues(forKeys: [.fileResourceIdentifierKey]).fileResourceIdentifier as? NSObject
@@ -32,37 +46,89 @@ func writeNativeMovie(_ timeline: Timeline, to destination: URL, progress: @esca
     }
     try Task.checkCancellation()
     let built = try buildComposition(timeline)
-    guard let session = AVAssetExportSession(asset: built.comp, presetName: AVAssetExportPresetHighestQuality),
-          session.supportedFileTypes.contains(.mp4) else { throw AppError("Cannot create MP4 export") }
-    try files.createDirectory(at: target.deletingLastPathComponent(), withIntermediateDirectories: true)
-    let temporary = target.deletingLastPathComponent().appendingPathComponent(".graycut-\(UUID().uuidString).mp4")
-    defer { try? files.removeItem(at: temporary) }
-    session.outputURL = temporary
-    session.outputFileType = .mp4
-    session.videoComposition = built.video
-    session.audioMix = built.audio
-    session.audioTimePitchAlgorithm = .spectral
-    session.shouldOptimizeForNetworkUse = true
-    let reporting = Task {
-        while !Task.isCancelled {
-            progress(Double(session.progress))
-            try await Task.sleep(nanoseconds: 100_000_000)
-        }
-    }
-    defer { reporting.cancel() }
-    try await withTaskCancellationHandler {
+    let staging = target.deletingLastPathComponent().appendingPathComponent(".graycut-\(UUID().uuidString)")
+    defer { try? files.removeItem(at: staging) }
+    do {
+        try files.createDirectory(at: staging, withIntermediateDirectories: true)
+        let movie = staging.appendingPathComponent(target.lastPathComponent)
+        try writeMP4(built, settings: settings ?? .youTube(timeline.sequenceFormat), to: movie, progress: progress)
         try Task.checkCancellation()
-        await withCheckedContinuation { continuation in
-            session.exportAsynchronously { continuation.resume() }
-        }
-        try Task.checkCancellation()
-        guard session.status == .completed else { throw session.error ?? AppError("MP4 export did not finish") }
-    } onCancel: {
-        session.cancelExport()
+        try files.moveItem(at: movie, to: target)
+    } catch let error where !(error is AppError || error is CancellationError) {
+        throw AppError((error as? AVError)?.code == .diskFull ? "The disk is full. Free some space, then export again." : error.localizedDescription)
     }
-    try Task.checkCancellation()
-    guard rename(temporary.path, target.path) == 0 else { throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO) }
     progress(1)
+}
+
+private func writeMP4(_ built: (comp: AVMutableComposition, video: AVMutableVideoComposition, audio: AVMutableAudioMix),
+                      settings: MP4Settings, to url: URL, progress: (Double) -> Void) throws {
+    let writer = try AVAssetWriter(outputURL: url, fileType: .mp4)
+    writer.shouldOptimizeForNetworkUse = true
+    var streams: [(input: AVAssetWriterInput, reader: MovieReader)] = []
+    let pictures = (built.comp as SyncTrackAccess).tracks(withMediaType: .video)
+    if !pictures.isEmpty {
+        let frames = AVAssetReaderVideoCompositionOutput(videoTracks: pictures, videoSettings: [
+            kCVPixelBufferPixelFormatTypeKey as String: kCVPixelFormatType_32BGRA])
+        frames.videoComposition = built.video
+        let input = AVAssetWriterInput(mediaType: .video, outputSettings: [
+            AVVideoCodecKey: settings.format, AVVideoWidthKey: settings.width, AVVideoHeightKey: settings.height,
+            AVVideoCompressionPropertiesKey: [AVVideoAverageBitRateKey: settings.videoRate, AVVideoMaxKeyFrameIntervalDurationKey: 2,
+                                              AVVideoExpectedSourceFrameRateKey: built.video.frameDuration.timescale],
+            AVVideoColorPropertiesKey: [AVVideoColorPrimariesKey: AVVideoColorPrimaries_ITU_R_709_2,
+                                        AVVideoTransferFunctionKey: AVVideoTransferFunction_ITU_R_709_2,
+                                        AVVideoYCbCrMatrixKey: AVVideoYCbCrMatrix_ITU_R_709_2]])
+        streams.append((input, try MovieReader(built.comp, frames)))
+    }
+    let sounds = (built.comp as SyncTrackAccess).tracks(withMediaType: .audio).filter { !$0.shownRanges.isEmpty }
+    if !sounds.isEmpty {
+        let mixed = AVAssetReaderAudioMixOutput(audioTracks: sounds, audioSettings: [
+            AVFormatIDKey: kAudioFormatLinearPCM, AVSampleRateKey: 48_000, AVNumberOfChannelsKey: 2,
+            AVLinearPCMBitDepthKey: 32, AVLinearPCMIsFloatKey: true, AVLinearPCMIsNonInterleaved: false])
+        mixed.audioMix = built.audio
+        mixed.audioTimePitchAlgorithm = .spectral
+        let input = AVAssetWriterInput(mediaType: .audio, outputSettings: [
+            AVFormatIDKey: kAudioFormatMPEG4AAC, AVSampleRateKey: 48_000, AVNumberOfChannelsKey: 2, AVEncoderBitRateKey: settings.soundRate])
+        // Apple's time stretch lags 80 ms without a second of lead-in.
+        let leadIn = CMTime(value: -49_152, timescale: 48_000)
+        streams.append((input, try MovieReader(built.comp, mixed, range: CMTimeRange(start: leadIn, end: built.comp.duration))))
+    }
+    guard !streams.isEmpty, built.comp.duration > .zero else { throw AppError("Every clip is hidden, so there is nothing to export") }
+    for stream in streams {
+        stream.input.expectsMediaDataInRealTime = false
+        guard writer.canAdd(stream.input) else { throw AppError("Cannot create MP4 export") }
+        writer.add(stream.input)
+    }
+    guard writer.startWriting() else { throw writer.error ?? AppError("Cannot create MP4 export") }
+    defer { writer.cancelWriting() }
+    writer.startSession(atSourceTime: .zero)
+    var percent = -1
+    while !streams.isEmpty {
+        try Task.checkCancellation()
+        guard writer.status == .writing else { throw writer.error ?? AppError("MP4 export did not finish") }
+        let ready = streams.indices.filter { streams[$0].input.isReadyForMoreMediaData }
+        if ready.isEmpty { Thread.sleep(forTimeInterval: 0.002) }
+        for index in ready.reversed() {
+            let (input, reader) = streams[index]
+            guard let sample = try reader.next() else {
+                input.markAsFinished()
+                streams.remove(at: index)
+                continue
+            }
+            let start = CMSampleBufferGetPresentationTimeStamp(sample)
+            if start + CMSampleBufferGetDuration(sample) <= .zero { continue }
+            guard input.append(sample) else { throw writer.error ?? AppError("MP4 export did not finish") }
+            let done = start.seconds/built.comp.duration.seconds
+            if Int(done*100) > percent {
+                percent = Int(done*100)
+                progress(done)
+            }
+        }
+    }
+    writer.endSession(atSourceTime: built.comp.duration)
+    let finished = DispatchSemaphore(value: 0)
+    writer.finishWriting { finished.signal() }
+    while finished.wait(timeout: .now()+0.1) == .timedOut { try Task.checkCancellation() }
+    guard writer.status == .completed else { throw writer.error ?? AppError("MP4 export did not finish") }
 }
 
 extension AppModel {

@@ -173,18 +173,52 @@ private func validFocusMedia(_ item: FocusExportMedia, timeline: Timeline, direc
     }
 }
 
+final class MovieReader {
+    private let reader: AVAssetReader
+    private let output: AVAssetReaderOutput
+    private var abandoned = false
+
+    init(_ asset: AVAsset, _ output: AVAssetReaderOutput, range: CMTimeRange? = nil) throws {
+        reader = try AVAssetReader(asset: asset)
+        self.output = output
+        output.alwaysCopiesSampleData = false
+        guard reader.canAdd(output) else { throw AppError("Cannot read the timeline") }
+        reader.add(output)
+        if let range { reader.timeRange = range }
+        guard reader.startReading() else { throw reader.error ?? AppError("Cannot read the timeline") }
+    }
+
+    deinit { if !abandoned { reader.cancelReading() } }
+
+    func next() throws -> CMSampleBuffer? {
+        nonisolated(unsafe) var sample: CMSampleBuffer?
+        nonisolated(unsafe) let output = output
+        let read = DispatchSemaphore(value: 0)
+        DispatchQueue.global(qos: .userInitiated).async { [reader] in
+            withExtendedLifetime(reader) { sample = output.copyNextSampleBuffer() }
+            read.signal()
+        }
+        // AVAssetReader forbids cancelReading during copyNextSampleBuffer, so a stuck read is left behind.
+        while read.wait(timeout: .now()+0.1) == .timedOut {
+            if Task.isCancelled {
+                abandoned = true
+                throw CancellationError()
+            }
+        }
+        try Task.checkCancellation()
+        guard sample != nil || reader.status == .completed else { throw reader.error ?? AppError("Cannot read the timeline") }
+        return sample
+    }
+}
+
 private func writeEffectMovie(composition: AVComposition, video: AVVideoComposition, range: CMTimeRange, output: URL, progress: (Int) -> Void) throws {
-    let reader = try AVAssetReader(asset: composition)
     let frames = AVAssetReaderVideoCompositionOutput(videoTracks: composition.tracks(withMediaType: .video),
         videoSettings: [kCVPixelBufferPixelFormatTypeKey as String: kCVPixelFormatType_32BGRA])
     frames.videoComposition = video
-    frames.alwaysCopiesSampleData = false
-    guard reader.canAdd(frames) else { throw AppError("Cannot read effect frames") }
-    reader.add(frames)
     // Readers starting between nanoseconds inside retimed clips can stall forever.
     var start = range.start
     while start.value*1_000_000_000 % Int64(start.timescale) != 0 { start.value -= 1 }
-    reader.timeRange = CMTimeRange(start: start, end: range.end)
+    let reader = try MovieReader(composition, frames, range: CMTimeRange(start: start, end: range.end))
     let writer = try AVAssetWriter(outputURL: output, fileType: .mov)
     let input = AVAssetWriterInput(mediaType: .video, outputSettings: [AVVideoCodecKey: AVVideoCodecType.proRes4444,
         AVVideoWidthKey: Int(video.renderSize.width), AVVideoHeightKey: Int(video.renderSize.height)])
@@ -195,35 +229,17 @@ private func writeEffectMovie(composition: AVComposition, video: AVVideoComposit
         kCVPixelBufferHeightKey as String: Int(video.renderSize.height)])
     guard writer.canAdd(input) else { throw AppError("Cannot write effect media") }
     writer.add(input)
-    guard writer.startWriting(), reader.startReading() else { throw writer.error ?? reader.error ?? AppError("Cannot start effect export") }
+    guard writer.startWriting() else { throw writer.error ?? AppError("Cannot start effect export") }
     writer.startSession(atSourceTime: .zero)
-    var completed = false, abandonedRead = false
+    var completed = false
     defer {
         if !completed {
-            if !abandonedRead { reader.cancelReading() }
             writer.cancelWriting()
             try? FileManager.default.removeItem(at: output)
         }
     }
-    func nextSample() throws -> CMSampleBuffer? {
-        nonisolated(unsafe) var sample: CMSampleBuffer?
-        let read = DispatchSemaphore(value: 0)
-        DispatchQueue.global(qos: .userInitiated).async {
-            withExtendedLifetime(reader) { sample = frames.copyNextSampleBuffer() }
-            read.signal()
-        }
-        // AVAssetReader forbids cancelReading during copyNextSampleBuffer, so a stuck read is left behind.
-        while read.wait(timeout: .now()+0.1) == .timedOut {
-            if Task.isCancelled {
-                abandonedRead = true
-                throw CancellationError()
-            }
-        }
-        try Task.checkCancellation()
-        return sample
-    }
     var writtenFrames = 0
-    while let sample = try nextSample() {
+    while let sample = try reader.next() {
         if CMSampleBufferGetPresentationTimeStamp(sample) < range.start { continue }
         while !input.isReadyForMoreMediaData {
             try Task.checkCancellation()
@@ -237,7 +253,6 @@ private func writeEffectMovie(composition: AVComposition, video: AVVideoComposit
         writtenFrames += 1
         progress(writtenFrames)
     }
-    guard reader.status == .completed else { throw reader.error ?? AppError("Effect frame decoding failed") }
     guard writtenFrames == CMTimeConvertScale(range.duration, timescale: video.frameDuration.timescale, method: .roundHalfAwayFromZero).value else {
         throw AppError("Effect export did not render every frame")
     }

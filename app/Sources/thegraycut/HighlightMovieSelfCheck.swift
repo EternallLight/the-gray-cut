@@ -320,8 +320,9 @@ func runHighlightMovieSelfCheck(folder: String) async -> Bool {
         try check(model.exportResult == changedSource && (try Data(contentsOf: screenedOutput)) == previousOutput,
                   "native MP4 names the replaced silent video and keeps the previous output, result: \(String(describing: model.exportResult))")
         try binBytes.write(to: screen, options: .atomic)
-        try await exportMP4(to: screenedOutput)
-        try check(model.exportResult == .finished(written: [screenedOutput], notExported: [:]),
+        let restoredOutput = root.appendingPathComponent("restored.mp4")
+        try await exportMP4(to: restoredOutput)
+        try check(model.exportResult == .finished(written: [restoredOutput], notExported: [:]),
                   "native MP4 accepts the restored source bytes at a new modification time")
         model.timeline = try await liveEngine.call("edits.undo", as: EditResult.self).timeline
         let symlink = root.appendingPathComponent("bin-symlink.mp4")
