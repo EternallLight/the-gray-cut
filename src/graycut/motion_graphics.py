@@ -220,7 +220,7 @@ def update_record(record, folder: Path, files, known, timebase: int) -> tuple[di
         elif seen:
             asset_id = next((asset.id for asset in reversed(seen) if Path(asset.path) == target), seen[-1].id)
         else:
-            asset_id = ingest.external_id(target)
+            asset_id = ingest.external_id(target, {item.asset.id for item in known})
         retired |= {asset.id for asset in seen} - {asset_id}
         asset = None
         if target is not None:

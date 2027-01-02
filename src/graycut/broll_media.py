@@ -362,7 +362,7 @@ def visible_media(media: dict, media_bin: Bin) -> dict:
 
 
 def register_media(paths: list[str], role: str | None, existing: dict[str, MediaEntry], timebase: int,
-                   takes: list[str] = (), template: dict = TUTORIAL) -> list[MediaEntry]:
+                   takes: list[str] = (), template: dict = TUTORIAL, known: dict[str, MediaEntry] = {}) -> list[MediaEntry]:
     if role is not None and role not in MEDIA_ROLES & set(template['files']):
         raise ValueError('Media role must be intro, screencast, or motion_graphics')
     takes = {Path(take).expanduser().resolve() for take in takes}
@@ -370,6 +370,7 @@ def register_media(paths: list[str], role: str | None, existing: dict[str, Media
         raise ValueError(f"These are this project's talking-head takes and cannot be added as media: {', '.join(names)}")
     plain = 'screencast' if 'screencast' in template['files'] else 'video'
     seen = {str(Path(entry.asset.path).resolve()) for entry in existing.values()}
+    ids = {entry.asset.path: key for key, entry in known.items()}
     entries = []
     intro_occupied = any(entry.role == 'intro' for entry in existing.values())
     for path in paths:
@@ -380,7 +381,8 @@ def register_media(paths: list[str], role: str | None, existing: dict[str, Media
         asset = ingest.external_asset(canonical, timebase, allow_audio=True) if audio_file else ingest.external_asset(canonical, timebase)
         requested = ('audio' if asset.width == 0 else role) or ('intro' if 'intro' in template['files'] and 'intro' in Path(canonical).name.lower() else plain)
         assigned = 'screencast' if requested == 'intro' and intro_occupied else requested
-        entry = decode_entry(asdict(MediaEntry(asset.id, assigned, replace(asset))))
+        key = ids.get(canonical) or (ingest.external_id(Path(canonical), known) if asset.id in known else asset.id)
+        entry = decode_entry(asdict(MediaEntry(key, assigned, replace(asset, id=key))))
         entries.append(entry)
         intro_occupied |= assigned == 'intro'
         seen.add(canonical)

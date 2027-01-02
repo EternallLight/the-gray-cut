@@ -141,8 +141,11 @@ class ExternalMediaError(ValueError):
 _external_cache: dict[tuple[str, int], Asset] = {}
 
 
-def external_id(path: Path) -> str:
-    return f"ext-{path.stem}-{hashlib.sha1(str(path).encode()).hexdigest()[:8]}"
+def external_id(path: Path, used=()) -> str:
+    key = str(path)
+    while (found := f"ext-{path.stem}-{hashlib.sha1(key.encode()).hexdigest()[:8]}") in used:
+        key += "+"
+    return found
 
 
 def external_asset(path_str: str, timebase: int = 30, *, allow_audio=False) -> Asset:
