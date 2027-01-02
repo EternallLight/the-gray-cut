@@ -244,18 +244,20 @@ func runGreenScreenSelfCheck(folder: String, settings: GreenScreenSettings) asyn
         try checkClose(pixels[sourcePoints[1]], [152, 144, 187], tolerance: 12, label: "MP4 graded skin")
         print("PASS native MP4 routing and decoded frame")
 
-        let cut = [("take", "segment", "speech"), ("pasted take", "placed", "speech"),
-                   ("intro", "segment", "external"), ("pasted intro", "placed", "external")]
+        let cut: [(id: String, origin: String, policy: String)] = [
+            ("take", "segment", "speech"), ("pasted take", "placed", "speech"),
+            ("intro", "segment", "external"), ("pasted intro", "placed", "external")
+        ]
         for (layout, points) in [("main", sourcePoints), ("tall", [(58, 960), (485, 960)])] {
             var value = timeline(layout, intensity: 70)
             if layout == "tall" { value.tall = TallFacts(stacked: [], panelClips: [], faces: [:], headTrack: "v1") }
             value.trackLayout!.clips = cut.enumerated().map { index, piece in
                 var clip = clip("take", track: "v1", head: true)
-                clip.id = piece.0
-                clip.originKind = piece.1
-                clip.policy = piece.2
+                clip.id = piece.id
+                clip.originKind = piece.origin
+                clip.policy = piece.policy
                 clip.startFrame = index * 12
-                if piece.1 == "placed" { clip.provenance = ClipProvenance(kind: "segment", originId: "take", spanId: nil) }
+                if piece.origin == "placed" { clip.provenance = ClipProvenance(kind: "segment", originId: "take", spanId: nil) }
                 return clip
             }
             let built = try buildComposition(value)
@@ -267,9 +269,9 @@ func runGreenScreenSelfCheck(folder: String, settings: GreenScreenSettings) asyn
                 let saved = try CheckPixels(checkFrame(AVURLAsset(url: movie), frame: frame))
                 let keyed = [backgroundRGB, [152, 144, 187], backgroundRGB]
                 for (number, point) in points.enumerated() {
-                    let expected = piece.2 == "external" ? rawPixels[sourcePoints[number]] : keyed[number]
-                    try checkClose(shown[point], expected, tolerance: 7, label: "\(layout) player \(piece.0) at \(point)")
-                    try checkClose(saved[point], expected, tolerance: 12, label: "\(layout) MP4 \(piece.0) at \(point)")
+                    let expected = piece.policy == "external" ? rawPixels[sourcePoints[number]] : keyed[number]
+                    try checkClose(shown[point], expected, tolerance: 7, label: "\(layout) player \(piece.id) at \(point)")
+                    try checkClose(saved[point], expected, tolerance: 12, label: "\(layout) MP4 \(piece.id) at \(point)")
                 }
             }
             print("PASS \(layout) player and MP4 key only the takes, not an intro")
