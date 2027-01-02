@@ -286,6 +286,20 @@ class StoredSizeTests(unittest.TestCase):
         self.place('small.mp4')
         self.assert_size('small.mp4')
 
+    def test_picking_the_shown_size_before_the_first_clip_keeps_it(self):
+        for blank in (True, False):
+            with self.subTest(blank=blank):
+                self.start(blank)
+                self.assert_empty_size(HD)
+                self.resize(HD)
+                self.assertTrue(self.server._session.history.status()['can_undo'])
+                self.add('small.mp4')
+                self.place('small.mp4')
+                self.assert_size(HD)
+                revision = self.server._session.history.revision
+                self.resize(HD)
+                self.assertEqual(self.server._session.history.revision, revision)
+
     def test_a_first_clip_above_the_limit_gives_a_smaller_size_of_the_same_shape(self):
         self.start()
         self.add('huge.mp4')
