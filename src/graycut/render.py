@@ -13,7 +13,7 @@ from pathlib import Path
 
 from .cancel import CancelToken
 from .export_safety import validate_export_paths
-from .export_xmeml import TIMEBASE, sequence_spec
+from .export_xmeml import TIMEBASE, sequence_size
 from .ingest import AUDIO_CACHE_VERSION, AUDIO_TIMING_FILTER, _sha256, audio_input, media_facts
 from .models import Asset, EditSegment
 from .timeutil import snap
@@ -159,7 +159,7 @@ def lost_files_text(missing, changed):
 
 def render(segments: list[EditSegment], assets: dict[str, Asset], out_path: str,
            cache_dir: str, timebase: int = TIMEBASE, fade_frames: int | None = None,
-           bitrate: str = BITRATE, log=print, cancel: CancelToken | None = None) -> dict:
+           bitrate: str = BITRATE, log=print, cancel: CancelToken | None = None, size=None) -> dict:
     if any(hasattr(segment, 'timeline_start_frame') for segment in segments):
         raise ValueError('MP4 rendering does not support this track arrangement or audio mix. Use Premiere XML.')
     if not segments:
@@ -174,7 +174,7 @@ def render(segments: list[EditSegment], assets: dict[str, Asset], out_path: str,
         raise RenderError(str(e)) from e
     cache = Path(cache_dir) / "render"
     cache.mkdir(parents=True, exist_ok=True)
-    width, height = sequence_spec(assets)
+    width, height = sequence_size(assets, stored=size)
     fade_frames = MICROFADE_FRAMES if fade_frames is None else fade_frames
     fades = {id(s): pair for s, pair in zip(segments, audio_fades(segments, timebase, fade_frames))}
 

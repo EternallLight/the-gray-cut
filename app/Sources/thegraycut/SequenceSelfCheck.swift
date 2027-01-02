@@ -124,6 +124,10 @@ private final class SequenceRPC {
             sequences[i].revision += 1
             sequences[i].canUndo = method == "edits.apply"
             return editResult(id)
+        case "media.add", "media.hide":
+            sequences[0].width = method == "media.add" ? 3840 : 1280
+            sequences[0].height = method == "media.add" ? 2160 : 720
+            return editResult(id)
         case "sequences.list": return ["sequences": list(), "open": open]
         case "sequences.open":
             guard let wanted = params["id"] as? String, index(wanted) != nil else {
@@ -759,6 +763,26 @@ func runSequenceSelfCheck() async -> Bool {
         check("only open tabs keep a loaded sequence",
               model.sequenceSnapshots.count == 2 && !model.sequenceSnapshots.keys.contains(model.activeSequenceID),
               "kept \(model.sequenceSnapshots.keys.sorted()) tabs \(model.sequenceTabs)")
+
+        let clip = root.appendingPathComponent("clip.mp4")
+        try Data().write(to: clip)
+        func lists() -> Int { rpc.requests.filter { $0.method == "sequences.list" }.count }
+        func width() -> Int? { model.sequences.first { $0.id == MainSequence.id }?.width }
+        let listed = lists()
+        model.addProjectMedia([clip], role: "screencast")
+        try? await waitForSequence("new size listed", seconds: 2) { width() == 3840 && model.brollMutationCount == 0 }
+        let added = width(), once = lists() - listed
+        model.addProjectMedia([clip], role: "screencast")
+        try? await waitForSequence("same size added", seconds: 2) { rpc.requests.filter { $0.method == "media.add" }.count == 2 && model.brollMutationCount == 0 }
+        let again = lists() - listed
+        _ = await model.switchSequence(to: "short1")
+        model.hideProjectMedia("clip")
+        try? await waitForSequence("hidden size listed", seconds: 2) { width() == 1280 && model.brollMutationCount == 0 }
+        check("the media list shows the new size after a file is added or hidden",
+              added == 3840 && once == 1 && again == 1 && width() == 1280,
+              "added \(added ?? 0) list calls \(once) then \(again) hidden \(width() ?? 0) error \(model.errorMessage ?? "none")")
+        _ = await model.switchSequence(to: MainSequence.id)
+
         await model.closeSequenceTab("short1")
         let closedDropped = model.sequenceSnapshots["short1"] == nil
         _ = await model.openSequenceTab("short1")

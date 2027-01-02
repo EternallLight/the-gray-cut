@@ -1454,7 +1454,7 @@ class BrollRun:
                 raise TimeoutError('B-roll deadline exceeded')
             replay_update(self.update_layout, self.update_segments,
                           self.overlays if self.update_overlays is None else self.update_overlays, op, self.update_assets, 30, self.media.values(),
-                          None if self.sequence_id == MAIN else self.sequence)
+                          self.sequence)
             save_history(self.project, self.history.append(op), self.history.revision, self.sequence_id)
         self.cancel.commit(commit)
         return dict(run_id=self.run_id, results=summaries, failed=failed, report=op['report'],
@@ -1613,7 +1613,7 @@ class BrollRun:
                     from .screencast_update import replay_update
                     replay_update(self.update_layout, self.update_segments,
                           self.overlays if self.update_overlays is None else self.update_overlays, op, self.update_assets, 30, self.media.values(),
-                          None if self.sequence_id == MAIN else self.sequence)
+                          self.sequence)
                 save_history(self.project, self.history.append(op), self.history.revision, self.sequence_id)
             self.cancel.commit(commit)
             return {'run_id': self.run_id, 'results': validation['results'], 'failed': failed,
