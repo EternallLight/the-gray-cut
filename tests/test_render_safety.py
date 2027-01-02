@@ -305,7 +305,7 @@ class SourceCheckReuseTests(unittest.TestCase):
                     self.rewrite_keeping_size_and_time(b'original recording', swap=swap)
                     self.hashes(check)
                     self.rewrite_keeping_size_and_time(b'Original recording', swap=swap)
-                    with self.assertRaisesRegex((renderer.SourceChangedError, RpcError), 'replay required: take.mp4'):
+                    with self.assertRaisesRegex((renderer.SourceChangedError, RpcError), 'These files have changed: take.mp4'):
                         check()
 
     def test_touched_source_with_original_bytes_is_accepted_after_one_read(self):

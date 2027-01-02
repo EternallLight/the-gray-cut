@@ -128,27 +128,33 @@ def _verify_sources(used: list[Asset], cancel: CancelToken | None = None, *, ver
     """Chunk cache keys embed each source's probe-time hash — rendering after an
     in-place file swap would silently serve stale chunks. Re-stat every used
     file; on mtime/size drift re-hash, and refuse if the content changed."""
-    changed = []
+    missing, changed = [], []
     for a in used:
         if cancel is not None:
             cancel.check()
         p = Path(a.path)
         try:
             st = p.stat()
+            if not verify_content and (st.st_mtime, st.st_size) == (a.mtime, a.size):
+                continue
+            facts = media_facts(p, cancel)
         except OSError:
-            changed.append(f"{a.filename} (missing)")
+            missing.append(a.filename)
             continue
-        if not verify_content and (st.st_mtime, st.st_size) == (a.mtime, a.size):
-            continue
-        if media_facts(p, cancel)['sha256'] != a.sha256:
+        if facts['sha256'] != a.sha256:
             changed.append(a.filename)
         else:
             # touched/copied, content intact — in-place so ingest's path-keyed
             # external cache (same object) stays fresh instead of re-hashing
             a.mtime, a.size = st.st_mtime, st.st_size
-    if changed:
-        raise SourceChangedError(
-            f"source changed; replay required: {', '.join(changed)}")
+    if missing or changed:
+        raise SourceChangedError(lost_files_text(missing, changed))
+
+
+def lost_files_text(missing, changed):
+    lines = [f"These files {what}: {', '.join(sorted(names))}."
+             for what, names in (('are missing', missing), ('have changed', changed)) if names]
+    return ' '.join(['Cannot export.', *lines, f"Put {'the old files' if changed else 'them'} back, or delete their clips."])
 
 
 def render(segments: list[EditSegment], assets: dict[str, Asset], out_path: str,

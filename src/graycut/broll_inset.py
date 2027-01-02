@@ -73,14 +73,9 @@ def display_size(asset: Asset) -> tuple[int, int]:
 
 
 def _source_error(asset: Asset) -> str | None:
-    from .render import SourceChangedError, _verify_sources
-    if not Path(asset.path).is_file():
-        return "Source is missing"
-    try:
-        _verify_sources([asset])
-    except (SourceChangedError, OSError) as exc:
-        return str(exc)
-    return None
+    from .broll_media import source_problem
+    problem = source_problem(asset)
+    return problem and problem[1]
 
 
 def card_size(width: int, height: int) -> tuple[int, int]:

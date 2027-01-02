@@ -524,7 +524,7 @@ class SequenceServerTests(Fixture):
 
     @staticmethod
     def without_graphics(timeline):
-        kept = {k: v for k, v in timeline.items() if k not in ('sequence', 'assets', 'track_layout')}
+        kept = {k: v for k, v in timeline.items() if k not in ('sequence', 'assets', 'track_layout', 'lost_files')}
         layout = timeline['track_layout']
         return kept, {**layout, 'clips': [c for c in layout['clips'] if c['asset_id'] != 'graphic']}
 

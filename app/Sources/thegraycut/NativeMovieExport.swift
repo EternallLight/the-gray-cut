@@ -10,6 +10,12 @@ extension Timeline {
             hasHDR(PreviewAssetCache.shared.asset($0))
         }
     }
+
+    var movieAssetIDs: Set<String> {
+        guard let layout = trackLayout else { return Set(segments.map(\.assetId) + overlays.filter(\.visible).map(\.assetId)) }
+        let trackIDs = Set(layout.tracks.filter { $0.kind == "audio" || $0.visible }.map(\.id))
+        return Set(layout.clips.filter { trackIDs.contains($0.trackId) && $0.visible && !$0.suppressed }.map(\.assetId))
+    }
 }
 
 func writeNativeMovie(_ timeline: Timeline, to destination: URL, progress: @escaping @Sendable (Double) -> Void = { _ in }) async throws {
@@ -62,6 +68,8 @@ func writeNativeMovie(_ timeline: Timeline, to destination: URL, progress: @esca
 extension AppModel {
     func exportRefusal(_ kind: ExportKind) -> String? {
         if !has("talking_head"), timeline?.trackLayout?.clips.isEmpty == true { return "Add a clip first" }
+        if let timeline, let lost = timeline.lostFiles, kind.isXML || kind == .otio
+            || kind == .mp4 && timeline.movieAssetIDs.contains(where: { timeline.assets[$0]?.problem != nil }) { return lost }
         if kind == .mp4, timeline != nil { return nil }
         if kind == .footageMap, !hasMappedFootage { return "Map footage first." }
         return timeline?.exportRefusals[kind.rawValue]
@@ -73,14 +81,7 @@ extension AppModel {
         if !timeline.usesNativeMP4 {
             return try await engine.call("render", ["out": url.path])
         }
-        let assetIDs: [String]
-        if let layout = timeline.trackLayout {
-            let trackIDs = Set(layout.tracks.filter { $0.kind == "audio" || $0.visible }.map(\.id))
-            assetIDs = layout.clips.filter { trackIDs.contains($0.trackId) && $0.visible && !$0.suppressed }.map(\.assetId)
-        } else {
-            assetIDs = timeline.segments.map(\.assetId) + timeline.overlays.filter(\.visible).map(\.assetId)
-        }
-        _ = try await engine.call("render.preflight", ["out": url.path, "asset_ids": Set(assetIDs).sorted()])
+        _ = try await engine.call("render.preflight", ["out": url.path, "asset_ids": timeline.movieAssetIDs.sorted()])
         guard !exportCancelRequested, self.engine === engine else { throw CancellationError() }
         let prepared = try await engine.prepareAudio(timeline)
         guard !exportCancelRequested, self.engine === engine else { throw CancellationError() }

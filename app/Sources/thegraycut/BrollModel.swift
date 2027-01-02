@@ -465,6 +465,18 @@ extension AppModel {
         }
     }
 
+    func recheckTimelineFiles() {
+        guard let engine, sequenceBlocker == nil, shortsBuildBlocker == nil else { return }
+        let epoch = sequenceEpoch, revision = editRevision
+        Task {
+            guard let fresh = try? await engine.call("timeline.get", as: Timeline.self),
+                  self.engine === engine, sequenceEpoch == epoch, editRevision == revision, let timeline,
+                  fresh.assets.mapValues(\.problem) != timeline.assets.mapValues(\.problem) else { return }
+            await applyInsetTimeline(fresh)
+            fetchWaveforms(fresh)
+        }
+    }
+
     func adoptBroll(_ result: EditResult) {
         adoptMedia(result.media, order: result.mediaOrder)
         brollSections = result.sections

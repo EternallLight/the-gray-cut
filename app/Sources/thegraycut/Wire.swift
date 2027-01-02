@@ -142,6 +142,7 @@ struct AssetInfo: Decodable, Equatable {
     let hasAudio: Bool
     var durationS: Double?
     var rotation: Int?
+    var problem: String?
 }
 
 // Canonical render/preview geometry — the app never infers it from whichever
@@ -182,6 +183,7 @@ struct Timeline: Decodable, Equatable {
     var includeTalkingHead = true
     var sequence: String? = nil
     var exportRefusals: [String: String] = [:]
+    var lostFiles: String? = nil
     var graphicsBehind = false
     var tall: TallFacts? = nil
     var captions: CaptionsWire? = nil
@@ -195,7 +197,7 @@ struct Timeline: Decodable, Equatable {
 
     enum CodingKeys: String, CodingKey {
         case timebase, segments, assets, sequenceFormat, audioPaths, absorbedSpans, overlays,
-             insets, insetCrops, insetWarnings, includeTalkingHead, trackLayout, exportRefusals, graphicsBehind, sequence, tall, captions
+             insets, insetCrops, insetWarnings, includeTalkingHead, trackLayout, exportRefusals, lostFiles, graphicsBehind, sequence, tall, captions
     }
 
     init(from decoder: Decoder) throws {
@@ -213,6 +215,7 @@ struct Timeline: Decodable, Equatable {
         insetWarnings = try c.decodeIfPresent([String].self, forKey: .insetWarnings) ?? []
         includeTalkingHead = try c.decodeIfPresent(Bool.self, forKey: .includeTalkingHead) ?? true
         exportRefusals = try c.decodeIfPresent([String: String].self, forKey: .exportRefusals) ?? [:]
+        lostFiles = try c.decodeIfPresent(String.self, forKey: .lostFiles)
         graphicsBehind = try c.decodeIfPresent(Bool.self, forKey: .graphicsBehind) ?? false
         sequence = try c.decodeIfPresent(String.self, forKey: .sequence)
         tall = try c.decodeIfPresent(TallFacts.self, forKey: .tall)
@@ -520,7 +523,7 @@ struct BuiltPreview: @unchecked Sendable {
 
 func buildPreviewOffMain(_ tl: Timeline, soloed: Set<String> = [], live: LivePictureGate? = nil, allowMissingAudio: Bool = false) async throws -> BuiltPreview {
     try await Task.detached(priority: .userInitiated) {
-        if let layout = tl.trackLayout { return try buildTrackComposition(tl, layout: layout, soloed: soloed, live: live, allowMissingAudio: allowMissingAudio) }
+        if let layout = tl.trackLayout { return try buildTrackComposition(tl, layout: layout, soloed: soloed, live: live, allowMissingAudio: allowMissingAudio, skipLostFiles: true) }
         let (comp, video, audio) = try buildComposition(tl, soloed: soloed, allowMissingAudio: allowMissingAudio)
         return BuiltPreview(comp: comp, video: video, audio: audio, sources: [], greenScreen: tl.greenScreen)
     }.value
