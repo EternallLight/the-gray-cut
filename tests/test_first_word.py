@@ -16,8 +16,9 @@ import numpy as np
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "src"))
 
-from graycut import asr, trim
-from graycut.models import Asset, EditSegment, SpokenToken
+from graycut import asr
+from graycut.edits import EditContext, apply_edit_log, extra_line_op
+from graycut.models import Asset, EditSegment, Sentence, SpokenToken
 from graycut.pipeline import build_segments
 from graycut.source import save_generation, source_state
 from graycut.transcript import cues
@@ -58,7 +59,7 @@ def _take(folder, regions):
     return take
 
 
-def _cut(case, scripted):
+def _cut(case, scripted, line=None):
     words, regions, _ = case
     raw = {"segments": [{"words": [{"word": f" {text}", "start": start, "end": end, "probability": 0.99}
                                    for text, start, end in words]}]}
@@ -66,7 +67,7 @@ def _cut(case, scripted):
         folder = Path(tmp)
         take = _take(folder, regions)
         script = folder / "script.md"
-        script.write_text(" ".join(text for text, _, _ in words).replace(". ", ".\n\n") + "\n")
+        script.write_text(line or " ".join(text for text, _, _ in words).replace(". ", ".\n\n") + "\n")
         with patch.object(asr, "_raw_transcribe", lambda *a, **k: json.loads(json.dumps(raw))), \
                 patch.object(asr, "speech_regions", lambda path: regions), redirect_stdout(StringIO()):
             state, segments, *_ = build_segments(str(script) if scripted else None, [str(take)], str(folder / "p"))
@@ -108,13 +109,49 @@ def test_a_cut_that_lost_nothing_stays_where_it_was():
 
 
 def test_a_dropped_first_try_stays_out():
-    words = [("If", 2.62, 2.72), ("the", 3.24, 3.38), ("project", 3.38, 3.78), ("matters,", 12.3, 12.68)]
-    spoken = [SpokenToken(i, "1", start, end, text, 0.99) for i, (text, start, end) in enumerate(words)]
-    spoken[0].voiced = (3.17, 3.24)
-    for cut, kept in ((3.24, 3.07), (9.47, 9.47)):
-        clip = EditSegment("1", 1, cut, 13.0, 100, 250, 0.9, [], [], [], "1")
-        trim._keep_edge_words([clip], [(clip, 0, 4, spoken)], {"1": SimpleNamespace(duration_s=20.0)})
-        assert round(clip.source_in_s, 2) == kept, (cut, clip.source_in_s)
+    line = [("If", 3.2, 3.75), ("the", 7.0, 7.2), ("project", 7.2, 7.7), ("matters", 7.7, 8.1), ("most", 8.1, 8.4),
+            ("today.", 8.4, 8.7)]
+    for scripted in (True, False):
+        segments, _ = _cut(([*HARBOR, *line], [(0.97, 2.52), (3.6, 3.8), (6.3, 8.75)], None), scripted)
+        assert round(segments[-1].source_in_s, 2) == 6.2, (scripted, segments)
+
+
+def test_a_lone_opener_stays_out():
+    line = [("So,", 3.5, 4.8), ("the", 4.8, 4.92), *_shift(EVENING[1:], -5.76)]
+    segments, rows = _cut(([*HARBOR, *line], [(0.97, 2.52), (3.48, 3.85), (4.75, 6.7)], None), False)
+    assert segments[-1].source_in_s > 4.5, segments
+    assert rows[-1] == "the evening everybody comes home."
+
+
+def test_a_word_whisper_missed_keeps_its_time():
+    words = [*HARBOR, ("In", 2.46, 3.46), *_shift(EVENING[1:], -7.22)]
+    _, rows = _cut((words, [(0.97, 2.52), (3.2, 5.1)], None), True,
+                   "Boats wave to their friends.\n\nIn the evening everybody comes home.\n")
+    assert rows[-1] == "In the evening everybody comes home."
+
+
+def _one_word_take():
+    _, regions, voiced = ONE_WORD_LINE
+    take = SimpleNamespace(id="1", duration_s=9.0, sha256="x", filename="1.mp4", is_external=False)
+    words = [SpokenToken(0, "1", 2.0, 2.5, " friends.", 0.9), SpokenToken(1, "1", 2.6, 2.7, " Yes.", 0.9, voiced=voiced),
+             SpokenToken(2, "1", 3.9, 4.16, " In", 0.9)]
+    context = EditContext({"1": words}, {0: Sentence(0, 0, 0, 1, text="Yes.")}, {"1": take}, 30, {"1": regions})
+    return context, voiced
+
+
+def test_swapping_to_another_take_keeps_its_word():
+    context, voiced = _one_word_take()
+    line = EditSegment("2", 0, 1.0, 2.0, 100, 250, 0.9, [], [], [("1", 1, 2, 0.9)], seg_id="0")
+    swap = {"id": 1, "kind": "alternate", "span_id": 0, "asset_id": "1", "spoken_lo": 1, "spoken_hi": 2}
+    (clip,), log, _ = apply_edit_log([line], [swap], context)
+    assert log[0]["status"] == "applied", log
+    assert clip.source_in_s <= voiced[0] and voiced[1] <= clip.source_out_s, clip
+
+
+def test_putting_back_a_line_keeps_its_word():
+    context, voiced = _one_word_take()
+    put = extra_line_op({"asset_id": "1", "lo": 1, "hi": 2}, context)
+    assert put["source_in_s"] <= voiced[0] and voiced[1] <= put["source_out_s"], put
 
 
 def test_word_that_really_ends_before_the_pause_stays_there():

@@ -142,7 +142,7 @@ def voiced_part(start: float, end: float, regions, before: str) -> tuple[float, 
     if onset is None or end - start > MAX_WORD_S:
         return None
     opens_sentence = not before or before.rstrip().endswith((".", "!", "?"))
-    if not opens_sentence and any(s <= start <= e for s, e in regions):
+    if any(s <= start <= e and not (opens_sentence and e - start <= 0.3) for s, e in regions):
         return None
     return onset, end
 

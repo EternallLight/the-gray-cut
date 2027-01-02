@@ -298,6 +298,7 @@ def _op_alternate(op: dict, segs: list[EditSegment], ctx: EditContext) -> dict:
                             script_tokens=tokens, claimed_idxs=claimed, ctx=ctx.trim_context)
     parts = trim.clean_segment(new_seg, span, spoken, lo, hi, matched, claimed,
                                ctx.regions_by_asset.get(asset_id), tokens)
+    trim.keep_edge_words([*neighbors, *parts], [(new_seg, lo, hi, spoken)], ctx.assets)
     if neighbors:
         def played_words():
             ranges = [snap(s.source_in_s, s.source_out_s, ctx.timebase) for s in parts]
@@ -544,6 +545,7 @@ def extra_line_op(note, ctx):
     asset, spoken, timebase = ctx.assets[note['asset_id']], ctx.spoken_by_asset[note['asset_id']], ctx.timebase
     line = build_segment(asset.id, Sentence(0, 0, 0, 0), spoken, note['lo'], note['hi'], 1.0, ctx.assets,
                          regions=ctx.regions_by_asset.get(asset.id))
+    trim.keep_edge_words([line], [(line, note['lo'], note['hi'], spoken)], ctx.assets)
     # Transcript times drift, and Review counts a word by its middle.
     first, last = (middle(spoken[i]) for i in (note['lo'], note['hi'] - 1))
     lo, hi = max(0, min(line.source_in_s, first - 1 / timebase)), min(asset.duration_s, max(line.source_out_s, last + 1 / timebase))

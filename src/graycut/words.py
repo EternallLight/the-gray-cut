@@ -99,11 +99,11 @@ def _interpolate(words: dict[int, CorrectedWord], tokens: list[ScriptToken],
     out: list[CorrectedWord] = []
     for prev_idx, next_idx in zip(anchors, anchors[1:]):
         missing = [i for i in range(prev_idx + 1, next_idx) if span.lo <= i < span.hi]
-        if not missing or words[next_idx].start <= voice(words[prev_idx])[1]:
+        if not missing or words[next_idx].start <= words[prev_idx].end:
             continue
         anchor_midpoints = tuple(middle(words[i]) for i in (prev_idx, next_idx))
-        out += _spread([tokens[i] for i in missing], voice(words[prev_idx])[1], words[next_idx].start,
-                       span, asset_id, anchor_midpoints)
+        out += _spread([tokens[i] for i in missing], words[prev_idx].end, words[next_idx].start,
+                       span, asset_id, anchor_midpoints, joint_voice(words[prev_idx], words[next_idx]))
     return out
 
 
