@@ -45,7 +45,10 @@ is never deleted.
 refuses them all, and one Undo takes them all back. `ripple_delete` takes the stretch of one
 clip's footage out of every track: clips inside it are removed, clips across it lose that part,
 and every later clip on every track moves up and counts as hand-placed. A locked track that
-would change refuses it. `place` takes an optional source range, `source_in_s` and `source_out_s`.
+would change refuses it. `delete_clips` leaves a gap unless `close` is true: then later clips on
+every unlocked track move back together by the length of the gap, or until the first of them meets
+a clip that stays, and the answer names that clip in `blocking_clip_id`. Under a deleted clip with
+another video playing nothing moves. `place` takes an optional source range, `source_in_s` and `source_out_s`.
 
 Transcript words, cues and caption exports follow the narration audio components.
 Narration moved apart from its picture, or kept after its picture is deleted, keeps
