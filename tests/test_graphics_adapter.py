@@ -12,7 +12,6 @@ from graycut.graphics_adapter import (BUSY, Active, Busy, CheckoutLock, Problem,
 from graycut.graphics_preview import DevServer
 from graycut.graphics_render import RemotionAdapter
 from graycut.graphics_state import label
-from graycut.render import SourceChangedError
 from graycut.server import RpcError
 from fake_graphics_adapter import Adapter as FakeAdapter
 from graphics_fixture import CURRENT_VIDEO, DEMO, HOOK, SLUG, Checkout, current_video, index, scene as source
@@ -233,7 +232,7 @@ class FakeAdapterTests(unittest.TestCase):
             self.assertNotIn('note', self.publish(first)[1])
             self.configure([('001__gap.mov', 'gap'), ('002__zz__q7.mov', 'a2'), ('003__zz__r2.mp4', 'mp4')])
             self.assertEqual(self.publish(first)[1]['note'], note)
-            with self.assertRaisesRegex(SourceChangedError, '002__zz__q7.mov'):
+            with self.assertRaisesRegex(RpcError, 'have changed: 002__zz__q7.mov'):
                 export(second)
             self.assertNotIn('note', second.m_motion_graphics_import({'folder': str(self.published)})['motion_graphics'])
             self.assertTrue(export(second))

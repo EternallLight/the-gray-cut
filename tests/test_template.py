@@ -38,9 +38,9 @@ class BlankTests(unittest.TestCase):
         shutil.copy(template.FOLDER / 'blank.json', self.project / template.FILE)
         self.server = self.opened()
 
-    def opened(self):
+    def opened(self, sequence='main'):
         server = Server(io.StringIO())
-        server.m_project_open({'project': str(self.project), 'inputs': []})
+        server.m_project_open({'project': str(self.project), 'inputs': [], 'sequence': sequence})
         server._align()
         return server
 
@@ -125,6 +125,70 @@ class BlankTests(unittest.TestCase):
                 self.assertEqual([root.findtext(f'.//format/samplecharacteristics/{side}') for side in ('width', 'height')], size)
                 self.assertEqual({item.findtext('enabled') for item in root.iter('clipitem')}, {'TRUE'})
                 self.assertEqual([track['role'] for track in report['tracks']], ['video', 'video', 'audio', 'audio'])
+
+    def timeline_with_lost_file(self, name, sequence='main'):
+        self.server = self.opened(sequence)
+        timeline = self.server.m_timeline_get({})
+        problems = {asset['filename']: asset['problem'] for asset in timeline['assets'].values() if asset['problem']}
+        sounds = [{'id': clip['asset_id'], 'kind': 'external'} for clip in timeline['track_layout']['clips'] if clip['kind'] == 'audio']
+        ready = {timeline['assets'][aid]['filename'] for aid in self.server.m_audio_prepare({'assets': sounds})['paths']}
+        self.assertEqual(ready, {'one.mp4', 'two.mp4', 'music.wav'} - {name})
+        return problems, timeline.get('lost_files')
+
+    def test_a_project_with_a_lost_file_opens_edits_and_refuses_to_export_until_the_clip_is_deleted(self):
+        with wave.open(str(self.root / 'music.wav'), 'wb') as sound:
+            sound.setparams((1, 2, 16000, 0, 'NONE', ''))
+            sound.writeframes(bytes(96000))
+        self.server.m_media_add({'paths': [tiny_media(self.root, 'one.mp4'), tiny_media(self.root, 'two.mp4', color='red'),
+                                           tiny_media(self.root, 'silent.mp4', audio=False), str(self.root / 'music.wav')]})
+        ids = {entry.asset.filename: entry.asset.id for entry in self.server._last.media.values()}
+        tall = self.server.m_sequences_create({'name': 'Tall', 'shape': 'tall'})['sequence']['id']
+        placed = {}
+        for sequence in ('main', tall):
+            self.server = self.opened(sequence)
+            for name, track, start in (('one.mp4', 'v1', 0), ('two.mp4', 'v1', 90), ('silent.mp4', 'v1', 180), ('music.wav', 'a2', 0)):
+                self.edit(action='place', asset_id=ids[name], track_id=track, start_frame=start)
+            placed[sequence] = self.clips()
+        away = self.root / 'away'
+        for name in ids:
+            for problem, folder in (('missing', False), ('missing', True), ('changed', False)):
+                for sequence in placed:
+                    with self.subTest(name=name, problem=problem, folder=folder, sequence=sequence):
+                        source = self.root / name
+                        source.rename(away)
+                        if folder:
+                            source.mkdir()
+                        if problem == 'changed':
+                            source.write_bytes(b'another file')
+                        try:
+                            text = (f'Cannot export. These files are missing: {name}. Put them back, or delete their clips.'
+                                    if problem == 'missing' else
+                                    f'Cannot export. These files have changed: {name}. Put the old files back, or delete their clips.')
+                            self.assertEqual(self.timeline_with_lost_file(name, sequence), ({name: problem}, text))
+                            self.assertEqual(self.clips(), placed[sequence])
+                            out = str(self.root / 'out.mp4')
+                            for refused in (self.export, lambda: self.export(resolve=True),
+                                            lambda: self.server.m_render_preflight({'out': out, 'asset_ids': [ids[name]]})):
+                                with self.assertRaises(RpcError) as raised:
+                                    refused()
+                                self.assertEqual(raised.exception.message, text)
+                            other = 'two.mp4' if name == 'one.mp4' else 'one.mp4'
+                            clip = next(c for c in self.server._last.layout['clips'] if c['asset_id'] == ids[other] and c['kind'] == 'video')
+                            self.edit(action='split_clips', clip_ids=[clip['id']], at_frame=clip['start_frame'] + 30)
+                            self.server._move_history(-1)
+                            self.assertEqual(self.clips(), placed[sequence])
+                            self.edit(action='delete_clips', clip_ids=[c['id'] for c in self.server._last.layout['clips'] if c['asset_id'] == ids[name]])
+                            self.assertNotIn('lost_files', self.server.m_timeline_get({}))
+                            self.export()
+                            self.server._move_history(-1)
+                            self.assertEqual(self.clips(), placed[sequence])
+                        finally:
+                            if folder:
+                                source.rmdir()
+                            away.replace(source)
+                        self.assertEqual(self.timeline_with_lost_file(None, sequence), ({}, None))
+                        self.assertEqual(self.clips(), placed[sequence])
+                        self.export()
 
     def test_a_hidden_vertical_clip_does_not_decide_the_size(self):
         entry = self.add('holiday.mp4')['holiday.mp4']

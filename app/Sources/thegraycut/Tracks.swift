@@ -174,7 +174,7 @@ func tallWindows(_ clip: TrackClip, tall: TallFacts, input: AVAssetTrack, placed
     }
 }
 
-func buildTrackComposition(_ timeline: Timeline, layout: TrackLayout, soloed: Set<String> = [], cache: PreviewAssetCache = .shared, live: LivePictureGate? = nil, allowMissingAudio: Bool = false) throws -> BuiltPreview {
+func buildTrackComposition(_ timeline: Timeline, layout: TrackLayout, soloed: Set<String> = [], cache: PreviewAssetCache = .shared, live: LivePictureGate? = nil, allowMissingAudio: Bool = false, skipLostFiles: Bool = false) throws -> BuiltPreview {
     var greenScreen = GreenScreenPreparation(timeline.greenScreen)
     let composition = AVMutableComposition()
     let rate = Int32(timeline.timebase)
@@ -197,7 +197,7 @@ func buildTrackComposition(_ timeline: Timeline, layout: TrackLayout, soloed: Se
         var cardWindows: [InsetRenderWindow] = []
         for clip in clips {
             guard let info = timeline.assets[clip.assetId] else { throw AppError("Clip source is missing") }
-            guard clip.visible && !clip.suppressed else { continue }
+            guard clip.visible && !clip.suppressed, !skipLostFiles || info.problem == nil else { continue }
             let start = CMTime(value: Int64(clip.startFrame), timescale: rate)
             let duration = CMTime(value: Int64(clip.durationFrames), timescale: rate)
             let placed = CMTimeRange(start: start, duration: duration)
