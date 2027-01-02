@@ -1278,8 +1278,9 @@ class Server:
                            + ', '.join(sorted(state.assets[i].filename if i in state.assets else i for i in ids)))
         section_document = self._section_document()
         first_cut = first and bool(state.segments) and not history.source_generation and saved_cut_is_empty(s.project)
+        never_edited = not history.ops or only_resizes(history.ops) and (first_cut or history.next_id == len(history.ops) + 1)
         for entry in visible_media(state.media, s.bin).values():
-            if not first or section_document is not None or not (first_cut or only_resizes(history.ops)) or entry.role != 'intro':
+            if not first or section_document is not None or not (first_cut or never_edited) or entry.role != 'intro':
                 continue
             placed = any(op.get('kind') == 'intro_place' and op.get('media_id') == entry.id
                          for op in history.ops)
@@ -1300,7 +1301,7 @@ class Server:
                 state = trial
                 break
         graphics = [entry.asset for entry in visible_media(ctx.initial_media, s.bin).values() if entry.role == 'motion_graphics']
-        if first and only_resizes(s.history.ops) and state.segments and graphics:
+        if first and never_edited and state.segments and graphics:
             from .motion_graphics import read_setup_files, scene_clips
             scenes = read_setup_files(asset.path for asset in graphics)
             clips = scene_clips(scenes, {asset.path: asset for asset in graphics}, history.next_id, TIMEBASE,

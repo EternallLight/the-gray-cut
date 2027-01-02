@@ -393,6 +393,36 @@ class SequenceSizeTests(ProjectSteps, unittest.TestCase):
                 used = {c['asset_id'] for c in self.server._track_layout(self.server._last)['clips']}
                 self.assertEqual(({graphic, intro} <= used, self.size()), (True, (640, 360) if undone or not pick else pick))
 
+    def test_a_size_picked_after_undo_does_not_bring_the_intro_and_graphics_back(self):
+        for undone in (False, True):
+            with self.subTest(undone=undone):
+                self.setUp()
+                for name in ('scene-01.mp4', '1.mp4', 'intro.mp4'):
+                    media(self.root / name, '640x360')
+                self.open(media=[('scene-01.mp4', 'motion_graphics'), ('intro.mp4', 'intro')])
+                self.open(takes=True)
+                while self.server._session.history.cursor:
+                    self.server._move_history(-1)
+                self.server.m_sequences_update({'id': MAIN, 'width': 1280, 'height': 720})
+                if undone:
+                    self.server._move_history(-1)
+                before = self.server._session.history
+                self.open(takes=True)
+                self.assertEqual(self.server._session.history, before)
+
+    def test_graphics_are_placed_in_an_ai_project_with_a_picked_size(self):
+        for name in ('scene-01.mp4', '1.mp4'):
+            media(self.root / name, '640x360')
+        self.open(media=[('scene-01.mp4', 'motion_graphics')])
+        self.server.m_sequences_update({'id': MAIN, 'width': 1280, 'height': 720})
+        st, base, *_ = self.build()
+        generation = 'a' * 64
+        with patch('graycut.source.prepare_sources', return_value=generation), patch('graycut.source.source_state', return_value=(st, base)), \
+                patch('graycut.source.load_generation'), patch('graycut.server.associate_source_words', side_effect=lambda sections, stream: stream):
+            self.server.m_project_open({'project': str(self.project), 'script': str(self.script), 'inputs': [str(self.root / '1.mp4')]})
+            self.server._prepare_ai({})
+            self.assertEqual([op['kind'] for op in self.server._session.history.active], ['resize', 'media_add'])
+
     def test_a_picked_size_does_not_block_the_ai_edit_or_opening_without_the_script(self):
         media(self.root / '1.mp4', '640x360')
         self.open(takes=True)
