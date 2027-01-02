@@ -456,6 +456,7 @@ final class AppModel: ObservableObject {
     }
 
     private var timeObserver: Any?
+    private var rateObserver: NSKeyValueObservation?
     // Exact seeks are slow, so one runs and the newest target waits.
     private var pendingSeek: (s: Double, loose: Bool)?
     private var soughtS = 0.0
@@ -2052,6 +2053,7 @@ final class AppModel: ObservableObject {
         player.actionAtItemEnd = .pause
         self.player = player
         previewRebuilding = false
+        previewShouldResume = false
         self.timeline = tl
         self.spans = spans
         self.summary = summary
@@ -2099,6 +2101,13 @@ final class AppModel: ObservableObject {
                 self.liveGraphics.tick(playheadS: s)
             }
         }
+        // The time observer stays silent when playback runs into either end.
+        rateObserver = player.observe(\.rate) { [weak self] player, _ in
+            Task { @MainActor in
+                guard let self, self.player === player, self.rateObserver != nil, player.rate == 0 else { return }
+                self.tick(seconds: player.currentTime().seconds, playing: false)
+            }
+        }
     }
 
     private func tick(seconds s: Double, playing: Bool) {
@@ -2111,9 +2120,7 @@ final class AppModel: ObservableObject {
             seek(toSeconds: end)
             return
         }
-        // AVPlayer reports no stop when playback runs into either end.
-        let end = player?.currentItem?.duration.seconds ?? 0
-        if playing, abs(s-transport.playheadS) < 0.099, s > 0.01, s < end-0.01 { line.playheadS = s; return }
+        if playing, abs(s-transport.playheadS) < 0.099 { line.playheadS = s; return }
         playheadS = s
         updateActive(at: s)
     }
@@ -2152,6 +2159,7 @@ final class AppModel: ObservableObject {
 
     private func removeObserver() {
         if let o = timeObserver { player?.removeTimeObserver(o); timeObserver = nil }
+        rateObserver = nil
     }
 
     private func spanAt(seconds s: Double) -> Int? {
@@ -2165,9 +2173,18 @@ final class AppModel: ObservableObject {
 
     func togglePlay() {
         guard !previewRebuilding, !switchingSequence, let player else { return }
+        guard player.rate == 0, !previewShouldResume else { return pausePlayback() }
         playEndS = nil
-        if player.rate == 0 { player.play() } else { player.pause() }
-        isPlaying = (player.rate != 0)
+        startPlaying()
+    }
+
+    private func startPlaying() {
+        guard let player, let end = player.currentItem?.duration.seconds, end > 0 else { return }
+        if player.rate == 0, playEndS == nil, playheadS >= end-0.01 { seek(toSeconds: 0) }
+        // A player still at its end pauses again before the seek lands.
+        if seekInFlight { previewShouldResume = true; return }
+        player.rate = 1
+        isPlaying = true
     }
 
     /// Navigation seek (script list, review items): jump to the clip AND ask the
@@ -2277,6 +2294,10 @@ final class AppModel: ObservableObject {
                 self.seekInFlight = false
                 if loose, self.pendingSeek == nil { self.pendingSeek = (s, false) }
                 self.pumpSeek()
+                if !self.seekInFlight, !self.previewRebuilding, self.previewShouldResume {
+                    self.previewShouldResume = false
+                    player.play()
+                }
             }
         }
     }
@@ -2937,7 +2958,8 @@ final class AppModel: ObservableObject {
         guard let player else { return }
         guard !previewRebuilding else { return }
         playEndS = nil
-        player.rate = player.rate <= 0 ? 1 : min(player.rate * 2, 8)
+        guard player.rate > 0 else { return startPlaying() }
+        player.rate = min(player.rate * 2, 8)
         isPlaying = true
     }
     func pausePlayback() {                       // K
@@ -2949,20 +2971,16 @@ final class AppModel: ObservableObject {
         guard let player else { return }
         guard !previewRebuilding else { return }
         playEndS = nil
+        previewShouldResume = false
         player.rate = player.rate >= 0 ? -1 : max(player.rate * 2, -8)
         isPlaying = true
     }
 
     func playStretch(from start: Double, to end: Double?) {
-        guard let player else { return }
+        guard player != nil else { return }
         seek(toSeconds: start)
         playEndS = end
-        if previewRebuilding {
-            previewShouldResume = true
-        } else {
-            player.rate = 1
-            isPlaying = true
-        }
+        if previewRebuilding { previewShouldResume = true } else { startPlaying() }
     }
 
     /// Arrow keys: nudge the selected boundary of the active clip by one frame.
