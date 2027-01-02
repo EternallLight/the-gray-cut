@@ -1774,7 +1774,8 @@ final class AppModel: ObservableObject {
             insetSources: insetSources, sequenceWarnings: sequenceWarnings, playheadS: playheadS,
             preview: SequencePreview(timeline: trackPreviewTimeline, item: trackPreviewItem, owner: trackPreviewOwner,
                                      video: trackPreviewVideo, sources: trackPreviewSources, audioTrackIDs: previewAudioTrackIDs,
-                                     captionStyle: trackPreviewCaptionStyle, greenScreen: trackPreviewGreenScreen))
+                                     captionStyle: trackPreviewCaptionStyle, greenScreen: trackPreviewGreenScreen,
+                                     unplayable: unplayableAssetIDs))
     }
 
     func showSequence(_ s: SequenceSnapshot) {
@@ -2497,6 +2498,7 @@ final class AppModel: ObservableObject {
     private var trackPreviewSources: [AVURLAsset] = []
     private var trackPreviewCaptionStyle: ShortsCaptionStyle?
     private var trackPreviewGreenScreen: GreenScreenConfiguration?
+    private(set) var unplayableAssetIDs: Set<String> = []
     private var previewAudioPreparation: (engine: EngineClient, generation: Int, task: Task<Timeline, Error>)?
 
     private func rememberTrackPreview(_ tl: Timeline, item: AVPlayerItem, built: BuiltPreview) {
@@ -2512,6 +2514,7 @@ final class AppModel: ObservableObject {
         previewAudioTrackIDs = preview.audioTrackIDs
         trackPreviewCaptionStyle = preview.captionStyle
         trackPreviewGreenScreen = preview.greenScreen
+        unplayableAssetIDs = preview.unplayable
     }
 
     private func previewState(_ tl: Timeline, item: AVPlayerItem, built: BuiltPreview, owner: EngineClient?) -> SequencePreview {
@@ -2524,7 +2527,7 @@ final class AppModel: ObservableObject {
             item.audioMix = buildTrackAudioMix(layout, timebase: tl.timebase, trackIDs: ids, soloed: soloTrackIDs)
         }
         return SequencePreview(timeline: tl, item: item, owner: owner, video: video, sources: built.sources, audioTrackIDs: ids,
-                               captionStyle: built.captionStyle, greenScreen: built.greenScreen)
+                               captionStyle: built.captionStyle, greenScreen: built.greenScreen, unplayable: built.unplayable)
     }
 
     private func replaceTrackMix(_ tl: Timeline) -> Bool {

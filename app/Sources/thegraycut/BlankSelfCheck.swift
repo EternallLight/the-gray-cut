@@ -18,6 +18,7 @@ func runBlankSelfCheck(evidence: String) async -> Bool {
         let clips = try makeClips(in: root)
         try await checkBlank(in: root, clips: clips)
         try await checkLostFiles(in: root, clips: clips)
+        try await checkUnplayableFiles(in: root, clips: clips)
         try await checkNewMac(in: root, video: clips.holiday)
         try await checkBothKinds(in: root, video: clips.beach)
         try await checkTutorial(in: root, screencast: clips.silent)
@@ -247,13 +248,13 @@ private func checkBlank(in root: URL, clips: (holiday: URL, beach: URL, music: U
 private let lostClipStarts = ["holiday.mp4": 0.0, "beach.mp4": 3, "silent.mp4": 6, "music.caf": 9]
 
 @MainActor
-private func played(_ model: AppModel) throws -> [String: (picture: Bool, sound: Bool)] {
+private func played(_ model: AppModel, starts: [String: Double] = lostClipStarts) throws -> [String: (picture: Bool, sound: Bool)] {
     guard let item = model.player?.currentItem else { throw AppError("No player item") }
     let pictures = AVAssetImageGenerator(asset: item.asset)
     pictures.videoComposition = item.videoComposition
     pictures.requestedTimeToleranceBefore = .zero
     pictures.requestedTimeToleranceAfter = .zero
-    return try lostClipStarts.mapValues { start in
+    return try starts.mapValues { start in
         let image = try pictures.copyCGImage(at: CMTime(seconds: start + 1.5, preferredTimescale: 600), actualTime: nil)
         return (lit(image), try loudness(item.asset, mix: item.audioMix, at: start + 1) > 0.001)
     }
@@ -450,6 +451,67 @@ private func checkLostFiles(in root: URL, clips: (holiday: URL, beach: URL, musi
     try await comeBack(nil)
     model.closeProject()
     print("lost file: the only one")
+}
+
+@MainActor
+private func checkUnplayableFiles(in root: URL, clips: (holiday: URL, beach: URL, music: URL, silent: URL)) async throws {
+    let dir = root.appendingPathComponent("Unplayable.thegraycut")
+    _ = try makeBlank(at: dir)
+    let unplayable = ["av1.mp4", "hev1.mp4", "talk.mkv"]
+    for (name, encode) in zip(unplayable, [["-c:v", "libsvtav1"], ["-c:v", "hevc_videotoolbox", "-tag:v", "hev1"], ["-c:v", "copy"]]) {
+        let file = root.appendingPathComponent(name)
+        try generate(["-i", clips.holiday.path] + encode + ["-c:a", "copy", file.path], file)
+    }
+    let starts = Dictionary(uniqueKeysWithValues: (unplayable + ["beach.mp4"]).enumerated().map { ($1, Double($0 * 3)) })
+    var model = makeModel()
+    try await open(dir, in: model)
+    model.addProjectMedia(starts.keys.map(root.appendingPathComponent), role: "video")
+    try await wait("the unplayable files", model) { model.mediaEntries.count == 4 && model.canEditTimeline }
+    for entry in model.mediaEntries {
+        let before = placed(model).count
+        try check(model.placeMedia(entry, on: model.timeline!.trackLayout!.tracks.first { $0.id == "v1" }!, at: Int(starts[entry.asset.filename]! * 30)), "\(entry.asset.filename) cannot be placed")
+        try await wait("\(entry.asset.filename) on the timeline", model) { placed(model).count > before && model.canEditTimeline && !model.previewRebuilding }
+    }
+    let cut = placed(model)
+    model.closeProject()
+
+    model = makeModel()
+    try await open(dir, in: model)
+    let lines = unplayable.map { "The Mac cannot play \($0)" }
+    func seen() throws {
+        try check(placed(model) == cut && model.playerWarnings == lines && model.errorMessage == nil,
+                  "With unplayable files the cut is \(placed(model)), the warnings are \(model.playerWarnings), the error is \(model.errorMessage ?? "none")")
+        for (name, seen) in try played(model, starts: starts) {
+            try check(seen.picture == (name == "beach.mp4") && seen.sound, "\(name) has picture \(seen.picture) and sound \(seen.sound)")
+        }
+    }
+    try seen()
+    try check(try await !lit(renderTimelineStill(model.timeline!, at: 1, crop: nil, width: 320)), "A still of an unplayable file is not black")
+    let refused = "Cannot export. The Mac cannot play these files: av1.mp4, hev1.mp4, talk.mkv. Delete their clips."
+    try check(model.exportRefusal(.mp4) == refused && model.exportRefusal(.xml) == nil, "The export window says “\(model.exportRefusal(.mp4) ?? "nothing")”")
+    let prepared = try await model.engine!.prepareAudio(model.timeline!)
+    do {
+        _ = try buildComposition(prepared)
+        throw AppError("An export can be built with unplayable files")
+    } catch { try check(lines.contains("\(error)"), "\(error)") }
+    func export(_ name: String) async throws -> AppModel.ExportResult? {
+        model.runExports([(.xml, root.appendingPathComponent("\(name).xml")), (.mp4, root.appendingPathComponent("\(name).mp4"))])
+        try await wait("the export with unplayable files", model) { !model.isExporting }
+        return model.exportResult
+    }
+    let result = try await export("unplayable")
+    try check(result == .finished(written: [root.appendingPathComponent("unplayable.xml")], notExported: [.mp4: refused]), "The export ended with \(String(describing: result))")
+
+    let bad = model.timeline!.trackLayout!.clips.filter { unplayable.contains(model.timeline!.assets[$0.assetId]!.filename) }.map(\.id)
+    _ = await model.sendEdit(["kind": "timeline_edit", "action": "delete_clips", "clip_ids": bad])
+    try await wait("the delete", model) { placed(model).count == 2 && model.canEditTimeline && !model.previewRebuilding }
+    try check(model.exportRefusal(.mp4) == nil && model.playerWarnings.isEmpty, "After the delete the warnings are \(model.playerWarnings)")
+    guard case .finished(let written, let left) = try await export("playable"), written.count == 2, left.isEmpty else { throw AppError("No export after the delete: \(String(describing: model.exportResult))") }
+    model.undo()
+    try await wait("the undo", model) { placed(model) == cut && model.canEditTimeline && !model.previewRebuilding }
+    try seen()
+    model.closeProject()
+    print("unplayable files: \(unplayable.joined(separator: ", ")) are black with sound and warnings")
 }
 
 @MainActor

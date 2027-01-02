@@ -185,6 +185,7 @@ func buildTrackComposition(_ timeline: Timeline, layout: TrackLayout, soloed: Se
     var cardLayers: [TrackRenderLayer] = []
     var audioTrackIDs: [String: CMPersistentTrackID] = [:]
     var sources: [ObjectIdentifier: AVURLAsset] = [:]
+    var playable: [String: Bool] = [:]
     for track in layout.tracks where track.kind == "audio" || track.visible {
         let clips = layout.clips.filter { $0.trackId == track.id }.sorted { $0.startFrame < $1.startFrame }
         guard !clips.isEmpty else { continue }
@@ -213,6 +214,14 @@ func buildTrackComposition(_ timeline: Timeline, layout: TrackLayout, soloed: Se
             } else { path = info.path }
             let asset = cache.asset(path)
             sources[ObjectIdentifier(asset)] = asset
+            if track.kind == "video" {
+                let plays = playable[clip.assetId] ?? (!FileManager.default.fileExists(atPath: path) || hasPicture(asset))
+                playable[clip.assetId] = plays
+                if !plays {
+                    guard skipLostFiles else { throw AppError("The Mac cannot play \(info.filename)") }
+                    continue
+                }
+            }
             guard let input = (asset as SyncTrackAccess).tracks(withMediaType: mediaType).first else {
                 throw AppError("\(info.filename) has no readable \(track.kind) stream")
             }
@@ -274,5 +283,6 @@ func buildTrackComposition(_ timeline: Timeline, layout: TrackLayout, soloed: Se
     video.instructions = [InsetVideoInstruction(configuration: configuration, range: CMTimeRange(start: .zero, duration: end))]
     return BuiltPreview(comp: composition, video: video,
                         audio: buildTrackAudioMix(layout, timebase: timeline.timebase, trackIDs: audioTrackIDs, soloed: soloed),
-                        sources: Array(sources.values), captionStyle: captionStyle, greenScreen: timeline.greenScreen)
+                        sources: Array(sources.values), captionStyle: captionStyle, greenScreen: timeline.greenScreen,
+                        unplayable: Set(playable.filter { !$0.value }.keys))
 }

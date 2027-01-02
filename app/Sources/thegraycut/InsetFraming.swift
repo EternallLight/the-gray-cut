@@ -204,6 +204,7 @@ extension AppModel {
         let placed = timeline?.assets ?? [:]
         let lost = placed.values.filter { $0.problem != nil }.map { "\($0.filename) \($0.problem == "missing" ? "is missing" : "has changed")" }
             + mediaEntries.filter { !$0.available && placed[$0.asset.id] == nil }.map { "\($0.asset.filename) is missing" }
+            + unplayableAssetIDs.compactMap { placed[$0] }.map { "The Mac cannot play \($0.filename)" }
         return openWarnings.filter { !$0.hasPrefix("Media source is missing: ") } + lost.sorted() + (timeline?.insetWarnings ?? [])
     }
 }

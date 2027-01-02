@@ -407,15 +407,30 @@ struct LexiconSaveResult: Decodable { let terms: Int; let reprocessRequired: Boo
 protocol SyncTrackAccess {
     func tracks(withMediaType mediaType: AVMediaType) -> [AVAssetTrack]
     func tracks(withMediaCharacteristic mediaCharacteristic: AVMediaCharacteristic) -> [AVAssetTrack]
+    var duration: CMTime { get }
 }
 extension AVAsset: SyncTrackAccess {}
 
 private protocol SyncSegmentAccess {
     var segments: [AVAssetTrackSegment] { get }
+    var isDecodable: Bool { get }
+    var formatDescriptions: [Any] { get }
 }
 extension AVAssetTrack: SyncSegmentAccess {}
 extension AVAssetTrack {
     var shownRanges: [CMTimeRange] { (self as SyncSegmentAccess).segments.filter { !$0.isEmpty }.map(\.timeMapping.target) }
+}
+
+func hasPicture(_ asset: AVAsset) -> Bool {
+    guard let track = (asset as SyncTrackAccess).tracks(withMediaType: .video).first,
+          (track as SyncSegmentAccess).isDecodable else { return false }
+    let formats = (track as SyncSegmentAccess).formatDescriptions as! [CMFormatDescription]
+    guard formats.contains(where: { $0.mediaSubType.rawValue == kCMVideoCodecType_AV1 }) else { return true }
+    // macOS calls every AV1 file decodable, then fails on most of them.
+    let pictures = AVAssetImageGenerator(asset: asset)
+    pictures.requestedTimeToleranceBefore = .zero
+    pictures.requestedTimeToleranceAfter = .zero
+    return (try? pictures.copyCGImage(at: CMTimeMultiplyByRatio((asset as SyncTrackAccess).duration, multiplier: 1, divisor: 2), actualTime: nil)) != nil
 }
 
 func pictureTime(_ seconds: Double) -> CMTime {
@@ -519,6 +534,7 @@ struct BuiltPreview: @unchecked Sendable {
     let sources: [AVURLAsset]
     var captionStyle: ShortsCaptionStyle?
     var greenScreen: GreenScreenConfiguration?
+    var unplayable: Set<String> = []
 }
 
 func buildPreviewOffMain(_ tl: Timeline, soloed: Set<String> = [], live: LivePictureGate? = nil, allowMissingAudio: Bool = false) async throws -> BuiltPreview {
