@@ -1994,7 +1994,7 @@ enum SourceThumbnails {
             gen.requestedTimeToleranceBefore = .zero
             gen.requestedTimeToleranceAfter = .zero
             guard let cg = try? await gen.image(
-                at: sourceTime(CMTime(seconds: seconds, preferredTimescale: 600), in: asset)).image else { return nil }
+                at: sourceTime(pictureTime(seconds), in: asset)).image else { return nil }
             return NSImage(cgImage: cg, size: .zero)
         }
         if midS == nil {

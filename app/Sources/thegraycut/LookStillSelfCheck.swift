@@ -6,7 +6,7 @@ import UniformTypeIdentifiers
 private func lookFrame(_ generator: AVAssetImageGenerator, _ seconds: Double) throws -> CGImage {
     generator.requestedTimeToleranceBefore = .zero
     generator.requestedTimeToleranceAfter = .zero
-    return try generator.copyCGImage(at: CMTime(seconds: seconds, preferredTimescale: 600), actualTime: nil)
+    return try generator.copyCGImage(at: pictureTime(seconds), actualTime: nil)
 }
 
 private func lookPixel(_ image: CGImage, _ x: Int, _ y: Int) -> [Int] {

@@ -1354,7 +1354,7 @@ struct SourcePreviewSheet: View {
                 Button("Play") { player?.play() }
                 Button("Pause") { player?.pause() }
                 Button("Replay from cue") {
-                    player?.seek(to: cueTime)
+                    player?.seek(to: cueTime, toleranceBefore: .zero, toleranceAfter: .zero)
                     player?.play()
                 }
                 Spacer()
@@ -1364,8 +1364,8 @@ struct SourcePreviewSheet: View {
         .onAppear {
             let asset = AVURLAsset(url: preview.url)
             let p = AVPlayer(playerItem: AVPlayerItem(asset: asset))
-            cueTime = sourceTime(CMTime(seconds: preview.at, preferredTimescale: 600), in: asset)
-            p.seek(to: cueTime)
+            cueTime = sourceTime(pictureTime(preview.at), in: asset)
+            p.seek(to: cueTime, toleranceBefore: .zero, toleranceAfter: .zero)
             if preview.plays { p.play() }
             player = p
         }
@@ -1674,7 +1674,7 @@ struct AIRunReviewSheet: View {
         }
         failure = nil
         if join { stopAt = at + 2; at = max(0, at - 2) } else { stopAt = nil }
-        player?.seek(to: CMTime(seconds: at, preferredTimescale: 600))
+        player?.seek(to: pictureTime(at), toleranceBefore: .zero, toleranceAfter: .zero)
         player?.play()
     }
 }

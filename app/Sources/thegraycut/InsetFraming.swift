@@ -51,7 +51,7 @@ enum InsetSampler {
             let origin = sourceTime(.zero, in: asset)
             var output: [InsetSample] = []
             for seconds in times {
-                let requested = origin + CMTime(seconds: seconds, preferredTimescale: 600)
+                let requested = origin + pictureTime(seconds)
                 var actual = CMTime.zero
                 guard let image = try? generator.copyCGImage(at: requested, actualTime: &actual) else {
                     continue

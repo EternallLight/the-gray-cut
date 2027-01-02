@@ -414,6 +414,11 @@ extension AVAssetTrack {
     var shownRanges: [CMTimeRange] { (self as SyncSegmentAccess).segments.filter { !$0.isEmpty }.map(\.timeMapping.target) }
 }
 
+func pictureTime(_ seconds: Double) -> CMTime {
+    // 120000 holds every frame start from 23.976 to 60 fps exactly.
+    CMTime(seconds: seconds, preferredTimescale: 1_000_000_000).convertScale(120_000, method: .roundHalfAwayFromZero)
+}
+
 func sourceTime(_ time: CMTime, in asset: AVAsset) -> CMTime {
     let starts = [AVMediaType.video, .audio]
         .flatMap { (asset as SyncTrackAccess).tracks(withMediaType: $0) }
