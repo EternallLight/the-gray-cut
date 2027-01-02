@@ -16,7 +16,7 @@ from .motion_graphics import load_facts
 from .cancel import CancelToken
 from .edits import EditContext, HistoryError, load_history, replay_edits, save_history, snapshot_path
 from .models import EditSegment
-from .sequences import MAIN, stored_size
+from .sequences import MAIN, start_size
 from .source import source_state
 from .store import atomic_write
 from .timeutil import snap
@@ -103,7 +103,7 @@ class EditRun:
                                self.st.regions_by_asset, self.history.source_generation,
                                initial_media=media_bin.entries, whole_bin=True, retain_orphaned_media=True,
                                graphics=load_facts(project),
-                               frame_size=stored_size(project, MAIN, self.history.active))
+                               frame_size=start_size(project, MAIN, self.history.active))
         state = replay_edits(self.base, self.history.active, self.ctx)
         from .broll_run import switched_off
         off = switched_off(project)

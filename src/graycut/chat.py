@@ -1376,7 +1376,7 @@ def _shown_media(last):
 def _size(last):
     ctx = getattr(last, 'ctx', None)
     media = last.media.values() if 'talking_head' in getattr(ctx, 'template', TUTORIAL)['files'] else _shown_media(last)
-    return sequence_size(last.assets, media, getattr(ctx, 'frame_size', None))
+    return sequence_size(last.assets, media, getattr(last, 'frame_size', None))
 
 
 def _panel_round(value):

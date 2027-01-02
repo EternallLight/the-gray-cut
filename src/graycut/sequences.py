@@ -15,7 +15,9 @@ PER_SEQUENCE = ('edits.json', 'edits.required', 'edits.lock', 'history', 'transc
 (EDITS, EDITS_REQUIRED, EDITS_LOCK, HISTORY, EDITED_TRANSCRIPT, EDITED_SCRIPT, BROLL_RUNS, FIRST_CUT,
  COVERAGE, AI_RUNS, FEEDBACK, REVIEWED, QA_REPORT) = PER_SEQUENCE
 TALL = (1080, 1920)
-SIZE_RULE = 'Choose 1080 × 1920, or a 16:9 size from 640 × 360 to 3840 × 2160 with even sides.'
+SIZES = (('1080p', 1920, 1080), ('4K', 3840, 2160), ('Tall', *TALL), ('Square', 1080, 1080), ('4:5', 1080, 1350))
+SIZE_RULE = 'Use even numbers from 360 to 3840. One side must be 2160 or less.'
+TUTORIAL_RULE = 'A tutorial needs a 16:9 size, like 1920 × 1080.'
 FPS = {'num': 30, 'den': 1}
 DEFAULT = {'id': MAIN, 'name': 'Main', 'captions': {'on': False, 'style': 'default'}}
 
@@ -25,10 +27,16 @@ def _check_id(sequence):
         raise ValueError(f'Invalid sequence id: {sequence!r}')
 
 
-def size_allowed(width, height):
-    if type(width) is not int or type(height) is not int:
-        return False
-    return (width, height) == TALL or (640 <= width <= 3840 and width * 9 == height * 16 and height % 2 == 0)
+def size_problem(width, height, tutorial):
+    sides = (width, height)
+    if any(type(side) is not int or side % 2 or not 360 <= side <= 3840 for side in sides) or min(sides) > 2160:
+        return SIZE_RULE
+    return TUTORIAL_RULE if tutorial and width * 9 != height * 16 else None
+
+
+def within_limits(width, height):
+    shrink = min(1, 3840 / max(width, height), 2160 / min(width, height))
+    return tuple(round(side * shrink / 2) * 2 for side in (width, height))
 
 
 def sequence_folder(project, sequence):
@@ -66,9 +74,9 @@ def _validate(entries, path):
             if item is not entries[0] or 'width' in item or 'height' in item:
                 raise bad('main must come first and keeps its size under "size"')
             size = item.get('size')
-            if size is not None and (not isinstance(size, dict) or set(size) != {'width', 'height', 'step'} or any(
+            if size is not None and (not isinstance(size, dict) or set(size) - {'step'} != {'width', 'height'} or any(
                     type(value) is not int or value <= 0 for value in size.values())):
-                raise bad('the size of main must be a positive width, height and edit step')
+                raise bad('the size of main must be a positive width and height, and maybe an edit step')
         elif not re.fullmatch(r'[a-f0-9]{12}', ident) or any(
                 type(item.get(key)) is not int or item[key] <= 0 for key in ('width', 'height')):
             raise bad(f'sequence {ident} needs a valid id and a positive size')
@@ -105,22 +113,28 @@ def entry(project, sequence_id):
     raise ValueError(f'No sequence {sequence_id} in this project')
 
 
-def stored_size(project, sequence, ops=None):
+def start_size(project, sequence, ops):
     item = entry(project, sequence)
     if sequence != MAIN:
         return item['width'], item['height']
     size = item.get('size')
-    if size is None:
+    if size is None or 'step' in size and all(op['id'] != size['step'] for op in ops):
         return None
+    return size['width'], size['height']
+
+
+def stored_size(project, sequence, ops=None):
     if ops is None:
         from .edits import load_history
-        ops = load_history(project).active
-    return (size['width'], size['height']) if any(op['id'] == size['step'] for op in ops) else None
+        ops = load_history(project, sequence).active
+    resize = next((op for op in reversed(ops) if op['kind'] == 'resize'), None)
+    return (resize['width'], resize['height']) if resize else start_size(project, sequence, ops)
 
 
-def store_main_size(project, size, step):
+def store_main_size(project, size, step=None):
     first, *others = load_sequences(project)
-    save_sequences(project, [{**first, 'size': {'width': size[0], 'height': size[1], 'step': step}}, *others])
+    size = {'width': size[0], 'height': size[1], **({'step': step} if step else {})}
+    save_sequences(project, [{**first, 'size': size}, *others])
 
 
 def new_id():

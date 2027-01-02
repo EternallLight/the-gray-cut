@@ -354,6 +354,85 @@ class SequenceSizeTests(ProjectSteps, unittest.TestCase):
         self.edit(action='place', asset_id=self.role('screencast'), track_id='v2', start_frame=400)
         self.assertEqual(self.exported(), (128, 72))
 
+    def test_a_pasted_clip_stays_with_its_original_when_takes_bring_another_size(self):
+        video = lambda: [c for c in self.server._last.layout['clips'] if c['kind'] == 'video' and c['track_id'] == 'v2']
+        for size, offset in ((None, (24, 13.5)), ((640, 360), (160, 90))):
+            with self.subTest(size=size):
+                self.setUp()
+                self.open(media=[('screen.mp4', 'screencast')])
+                self.edit(action='place', asset_id=self.role('screencast'), track_id='v2', start_frame=0)
+                self.edit(action='clip_motion', clip_id=video()[0]['id'], motion={'offset_x': 24.0, 'offset_y': 13.5, 'scale': .5})
+                copied = self.server.m_clipboard_copy({'clip_ids': [video()[0]['id']], 'expected_revision': self.server._session.history.revision})
+                self.edit(action='paste_clips', snapshot=copied, start_frame=90)
+                if size:
+                    self.server.m_edits_apply({'kind': 'resize', 'width': size[0], 'height': size[1]})
+                self.open(takes=True)
+                self.assertEqual([(c['motion']['offset_x'], c['motion']['offset_y']) for c in video()], [offset] * 2)
+
+    def test_a_size_picked_for_an_unedited_cut_stays_when_the_take_changes(self):
+        media(self.root / '1.mp4', '640x360')
+        self.open(takes=True)
+        self.server.m_sequences_update({'id': MAIN, 'width': 640, 'height': 360})
+        media(self.root / '1.mp4', '128x72')
+        self.open(takes=True)
+        self.assertEqual((self.size(), self.exported()), ((640, 360),) * 2)
+
+    def test_a_picked_size_leaves_the_project_as_new_for_the_first_cut(self):
+        for pick, undone in ((None, False), ((1280, 720), False), ((1280, 720), True)):
+            with self.subTest(pick=pick, undone=undone):
+                self.setUp()
+                for name in ('scene-01.mp4', '1.mp4', 'intro.mp4'):
+                    media(self.root / name, '640x360')
+                self.open(media=[('scene-01.mp4', 'motion_graphics'), ('intro.mp4', 'intro')])
+                if pick:
+                    self.server.m_sequences_update({'id': MAIN, 'width': pick[0], 'height': pick[1]})
+                if undone:
+                    self.server._move_history(-1)
+                graphic, intro = self.role('motion_graphics'), self.role('intro')
+                self.open(takes=True)
+                used = {c['asset_id'] for c in self.server._track_layout(self.server._last)['clips']}
+                self.assertEqual(({graphic, intro} <= used, self.size()), (True, (640, 360) if undone or not pick else pick))
+
+    def test_a_size_picked_after_undo_does_not_bring_the_intro_and_graphics_back(self):
+        for undone in (False, True):
+            with self.subTest(undone=undone):
+                self.setUp()
+                for name in ('scene-01.mp4', '1.mp4', 'intro.mp4'):
+                    media(self.root / name, '640x360')
+                self.open(media=[('scene-01.mp4', 'motion_graphics'), ('intro.mp4', 'intro')])
+                self.open(takes=True)
+                while self.server._session.history.cursor:
+                    self.server._move_history(-1)
+                self.server.m_sequences_update({'id': MAIN, 'width': 1280, 'height': 720})
+                if undone:
+                    self.server._move_history(-1)
+                before = self.server._session.history
+                self.open(takes=True)
+                self.assertEqual(self.server._session.history, before)
+
+    def test_graphics_are_placed_in_an_ai_project_with_a_picked_size(self):
+        for name in ('scene-01.mp4', '1.mp4'):
+            media(self.root / name, '640x360')
+        self.open(media=[('scene-01.mp4', 'motion_graphics')])
+        self.server.m_sequences_update({'id': MAIN, 'width': 1280, 'height': 720})
+        st, base, *_ = self.build()
+        generation = 'a' * 64
+        with patch('graycut.source.prepare_sources', return_value=generation), patch('graycut.source.source_state', return_value=(st, base)), \
+                patch('graycut.source.load_generation'), patch('graycut.server.associate_source_words', side_effect=lambda sections, stream: stream):
+            self.server.m_project_open({'project': str(self.project), 'script': str(self.script), 'inputs': [str(self.root / '1.mp4')]})
+            self.server._prepare_ai({})
+            self.assertEqual([op['kind'] for op in self.server._session.history.active], ['resize', 'media_add'])
+
+    def test_a_picked_size_does_not_block_the_ai_edit_or_opening_without_the_script(self):
+        media(self.root / '1.mp4', '640x360')
+        self.open(takes=True)
+        self.server.m_sequences_update({'id': MAIN, 'width': 1280, 'height': 720})
+        with patch('graycut.source.prepare_sources', side_effect=InterruptedError), self.assertRaises(InterruptedError):
+            self.server._prepare_ai({})
+        with patch('graycut.server.first_cut_had_script', return_value=True):
+            self.server.m_project_open({'project': str(self.project), 'inputs': [str(self.root / '1.mp4')]})
+        self.assertEqual(self.server._stored_size(), (1280, 720))
+
     def test_an_edited_cut_keeps_its_size_when_the_take_changes(self):
         self.open(takes=True)
         media(self.root / '1.mp4', '64x36')

@@ -603,6 +603,7 @@ class ReplayState:
     checkpoint: ReplayState | None = field(default=None, compare=False, repr=False)
     behind: bool = field(default=False, compare=False)
     marks: list = field(default_factory=list, compare=False, repr=False)
+    resized: tuple | None = None
 
 
 def apply_group(state: ReplayState, op: dict, ctx: EditContext, accepting_op_id: int | None = None) -> ReplayState:
@@ -824,9 +825,11 @@ def replay_edits(base: list[EditSegment], ops: list[dict], ctx: EditContext, *,
         media = deepcopy(ctx.initial_media)
         overlays = []
         layout = None
+        resized = None
         ctx.assets.update({entry.asset.id: entry.asset for entry in media.values()})
     else:
-        ctx = replace(ctx, assets=dict(start.assets))
+        resized = start.resized
+        ctx = replace(ctx, assets=dict(start.assets), frame_size=resized or ctx.frame_size)
         segs, log = deepcopy(start.segments), list(start.log)
         corrections, constraints, media = start.corrections, start.constraints, start.media
         overlays, layout = start.overlays, start.layout
@@ -834,7 +837,7 @@ def replay_edits(base: list[EditSegment], ops: list[dict], ctx: EditContext, *,
     for k, op in enumerate(ops):
         if k and mark_every and k % mark_every == 0:
             marks.append((len(ops) - k, pickle.dumps(ReplayState(segs, log, ctx.assets, corrections, constraints,
-                                                                 media, overlays, layout))))
+                                                                 media, overlays, layout, resized=resized))))
         from .tracks import default_layout, sync_layout, apply_layout, project_layout, merge_video_fades, follow_fades, insert_intro, validate_layout, occupied
         baseline = default_layout(segs, overlays, ctx.assets, ctx.timebase, ctx.template)
         layout = sync_layout(layout, baseline, ctx.assets)
@@ -843,6 +846,14 @@ def replay_edits(base: list[EditSegment], ops: list[dict], ctx: EditContext, *,
             segs, overlays, layout, media, ctx.assets, _ = apply_facts(
                 segs, overlays, layout, media, ctx.assets, decode_facts(op['graphics']), ctx.timebase)
             baseline = default_layout(segs, overlays, ctx.assets, ctx.timebase, ctx.template)
+        if op.get('kind') == 'resize':
+            from .tracks import scale_positions
+            resized = (op['width'], op['height'])
+            if layout is not None:
+                layout = {**layout, 'clips': scale_positions(layout['clips'], op['from'], resized)}
+            ctx = replace(ctx, frame_size=resized)
+            log.append(_st(op, 'applied'))
+            continue
         if op.get('kind') == 'timeline_edit':
             try:
                 layout = apply_layout(layout or {**baseline, 'baseline': baseline}, op, ctx.assets, ctx.timebase, media.values(),
@@ -1005,7 +1016,7 @@ def replay_edits(base: list[EditSegment], ops: list[dict], ctx: EditContext, *,
             log.append(entry)
         except Exception as e:                    # noqa: BLE001 — a bad op orphans, never crashes
             log.append(_st(op, "orphaned", f"{type(e).__name__}: {e}"))
-    checkpoint = deepcopy(ReplayState(segs, log, ctx.assets, corrections, constraints, media, overlays, layout))
+    checkpoint = deepcopy(ReplayState(segs, log, ctx.assets, corrections, constraints, media, overlays, layout, resized=resized))
     from .tracks import default_layout, sync_layout
     layout = sync_layout(layout, default_layout(segs, overlays, ctx.assets, ctx.timebase), ctx.assets)
     behind = False
@@ -1026,7 +1037,7 @@ def replay_edits(base: list[EditSegment], ops: list[dict], ctx: EditContext, *,
             if accepting_op_id is None:
                 raise HistoryError(f'The saved track arrangement cannot be applied: {exc}') from exc
             log[-1] = _st(ops[-1], 'rejected', str(exc))
-    return ReplayState(segs, log, ctx.assets, corrections, constraints, media, overlays, layout, checkpoint, behind, marks)
+    return ReplayState(segs, log, ctx.assets, corrections, constraints, media, overlays, layout, checkpoint, behind, marks, resized)
 
 
 def replay_media(history, initial_media: dict, graphics: dict | None = None, *, whole_bin=False) -> ReplayState:
@@ -1079,6 +1090,10 @@ class EditHistory:
                 "can_redo": self.cursor < len(self.ops)}
 
 
+def only_resizes(ops):
+    return all(op['kind'] == 'resize' for op in ops)
+
+
 def _validate_history(data):
     if not isinstance(data, dict):
         raise HistoryError("Edit history must be an object")
@@ -1095,7 +1110,7 @@ def _validate_history(data):
     for op in ops:
         if not isinstance(op, dict) or type(op.get("id")) is not int or op["id"] < 1:
             raise HistoryError("Every edit must have a positive integer ID")
-        if op.get("kind") not in {*HANDLERS, *OVERLAY_KINDS, "snapshot", "correct", "unkeep", "media_add", "media_remove", "intro_place", "broll_replace", "screencast_update", "timeline_edit", "group", "put_back", "sequence_start"}:
+        if op.get("kind") not in {*HANDLERS, *OVERLAY_KINDS, "snapshot", "correct", "unkeep", "media_add", "media_remove", "intro_place", "broll_replace", "screencast_update", "timeline_edit", "group", "put_back", "sequence_start", "resize"}:
             raise HistoryError(f"Unsupported edit operation: {op.get('kind')}")
         if op['kind'] == 'sequence_start':
             _validate_sequence_start(op, op is ops[0])
@@ -1106,6 +1121,10 @@ def _validate_history(data):
                 validate_group(op)
             except ValueError as exc:
                 raise HistoryError(f'Invalid grouped edit: {exc}') from exc
+        if op['kind'] == 'resize':
+            from .tracks import is_size
+            if not is_size(op.get('from')) or not is_size([op.get('width'), op.get('height')]):
+                raise HistoryError('Invalid size change: it needs the old and the new width and height')
         if op['kind'] == 'put_back':
             from .tracks import finite
             lo, hi, speed = (op.get(key) for key in ('source_in_s', 'source_out_s', 'speed'))
@@ -1276,10 +1295,11 @@ def save_history(project, history, expected_revision, sequence=MAIN):
             raise HistoryError("An established source generation cannot change underneath its edit history")
         if current.ops == history.ops and abs(current.cursor - history.cursor) > 1:
             raise HistoryError("Undo and redo move one operation at a time")
+        added = history.ops[current.cursor:]
         if current.ops and history.ops != current.ops and (
-            len(history.ops) != current.cursor + 1 or history.ops[:-1] != current.ops[:current.cursor]
-            or history.ops[-1]["id"] != current.next_id or history.cursor != len(history.ops)
-            or history.next_id != current.next_id + 1
+            not added or len(added) > 1 and not only_resizes(current.ops) or history.ops[:current.cursor] != current.ops[:current.cursor]
+            or [op["id"] for op in added] != list(range(current.next_id, current.next_id + len(added)))
+            or history.cursor != len(history.ops) or history.next_id != current.next_id + len(added)
         ):
             raise HistoryError("Existing history operations are immutable; append or move the cursor")
         if history != current:

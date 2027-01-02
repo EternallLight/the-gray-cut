@@ -45,7 +45,7 @@ from .broll_timeline import OVERLAY_KINDS, props
 from .cancel import CancelToken, Cancelled
 from .motion_graphics import load_facts
 from .edits import (EditContext, EditHistory, HistoryError, ReplayState, check_script_corrections, extra_line_op,
-                    load_history, replay_edits, replay_media, save_history, sequence_start_op, stamp_take, validate_group)
+                    load_history, only_resizes, replay_edits, replay_media, save_history, sequence_start_op, stamp_take, validate_group)
 from .export_otio import write_otio
 from .export_safety import validate_export_paths
 from .export_srt import (SubtitleStyle, chapter_starts, srt_text, write_chapters, write_transcript_srt, write_transcript_txt,
@@ -401,7 +401,7 @@ def _log_fields(op):
 class Server:
     _checkpoint_kinds = {'adjust', 'restore_pause', 'split', 'merge', 'delete', 'drop_span', 'mark',
                          'timeline_edit', 'group', 'broll_replace', 'screencast_update', 'media_add', 'media_remove', 'intro_place',
-                         'snapshot', 'correct', 'unkeep', 'sequence_start', 'put_back', *OVERLAY_KINDS}
+                         'snapshot', 'correct', 'unkeep', 'sequence_start', 'put_back', 'resize', *OVERLAY_KINDS}
 
     def __init__(self, out, model: str = TURBO, engine: str = DEFAULT_ENGINE):
         self._out = out                       # the real stdout; the protocol wire
@@ -445,6 +445,7 @@ class Server:
             "project.open": (self.m_project_open, False),
             "history.recovery": (self.m_history_recovery, False),
             "sequences.list": (self.m_sequences_list, False),
+            "sequences.sizes": (self.m_sequences_sizes, False),
             "sequences.open": (self.m_sequences_open, False),
             "sequences.create": (self.m_sequences_create, False),
             "sequences.duplicate": (self.m_sequences_duplicate, False),
@@ -685,8 +686,18 @@ class Server:
         history = getattr(self._session, 'history', None)
         return history and sequences.stored_size(self._session.project, self._sequence(), history.active)
 
+    def _start_size(self, history):
+        return sequences.start_size(self._session.project, self._sequence(), history.active)
+
     def _size(self, last):
         return sequence_size(last.assets, self._size_media(last), self._stored_size())
+
+    def _size_settled(self, last):
+        return bool(self._stored_size() or (self._has_takes() and self._session.history.active if self._has('talking_head')
+                                            else _video_clips(last.layout)))
+
+    def _keeps_size(self, last, size):
+        return size == self._size(last) and bool(self._size_settled(last) or sequences.size_problem(*size, self._has('talking_head')))
 
     def _main_size(self, last):
         if self._sequence() == MAIN:
@@ -698,7 +709,7 @@ class Server:
         return sequence_size(last.assets, self._size_media(last), stored)
 
     def _size_to_keep(self, ctx, state, history, had_clips):
-        if self._sequence() != MAIN or ctx.frame_size or not history.active:
+        if self._sequence() != MAIN or ctx.frame_size or state.resized or not history.active:
             return None
         if self._has('talking_head'):
             takes = {key: asset for key, asset in state.assets.items() if not asset.is_external and asset.width > 0}
@@ -710,18 +721,19 @@ class Server:
             return sequence_size(state.assets, self._size_media(state)), history.active[0]['id']
         lanes = [track['id'] for track in state.layout['tracks']]
         first = min(videos, key=lambda clip: (lanes.index(clip['track_id']), clip['start_frame']))
-        return sequence_size({first['asset_id']: state.assets[first['asset_id']]}), history.active[-1]['id']
+        size = sequence_size({first['asset_id']: state.assets[first['asset_id']]})
+        return sequences.within_limits(*size), history.active[-1]['id']
 
     def _adopt_size(self, base, ctx, state, history, had_clips):
         kept = self._size_to_keep(ctx, state, history, had_clips)
         if kept is None:
-            return None
+            return None, state
         ctx.frame_size = kept[0]
         again = self._replay_history(history, SimpleNamespace(base=base, ctx=ctx))
-        if (again.layout, again.log) == (state.layout, state.log):
-            return kept
+        if again.log == state.log and (not had_clips or again.layout == state.layout):
+            return kept, again
         ctx.frame_size = None
-        return None
+        return None, state
 
     def _is_tall(self):
         return (self._session is not None and self._sequence() != MAIN and self._has('talking_head')
@@ -775,12 +787,26 @@ class Server:
         size = self._main_size(last) if last is not None else (None, None)
         listed = []
         for item in sequences.load_sequences(session.project):
-            entry = {"id": item["id"], "name": item["name"], "width": item.get("width", size[0]),
-                     "height": item.get("height", size[1]), "captions": item["captions"]}
+            width, height = size if item["id"] == MAIN else self._listed_size(item)
+            entry = {"id": item["id"], "name": item["name"], "width": width, "height": height, "captions": item["captions"]}
             if self._has("talking_head") and (item.get("width"), item.get("height")) == sequences.TALL:
                 entry["shorts_layout"] = _saved_shorts_layout(item)
             listed.append(entry)
         return listed
+
+    def _listed_size(self, item):
+        if item["id"] == self._sequence():
+            return self._stored_size()
+        try:
+            return sequences.stored_size(self._session.project, item["id"])
+        except HistoryError:
+            return item["width"], item["height"]
+
+    def m_sequences_sizes(self, p):
+        tutorial = p.get("talking_head", self._has("talking_head"))
+        problem = sequences.size_problem(p.get("width"), p.get("height"), tutorial) if {"width", "height"} & p.keys() else None
+        return {"sizes": [{"name": name, "width": width, "height": height} for name, width, height in sequences.SIZES
+                          if not sequences.size_problem(width, height, tutorial)], "problem": problem}
 
     def m_sequences_list(self, p):
         return {"sequences": self._sequence_list(), "open": self._sequence(),
@@ -820,8 +846,8 @@ class Server:
         shape, size = p.get("shape"), (p.get("width"), p.get("height"))
         if shape not in ("wide", "tall", None):
             raise RpcError(INVALID_PARAMS, "shape must be wide or tall")
-        if shape is None and not sequences.size_allowed(*size):
-            raise RpcError(INVALID_PARAMS, sequences.SIZE_RULE)
+        if shape is None and size != sequences.TALL and (problem := sequences.size_problem(*size, self._has("talking_head"))):
+            raise RpcError(INVALID_PARAMS, problem)
         self._sequence_name_param(p.get("name"))
         self._refuse_while_job(self._SEQUENCE_SAFE_JOBS)
         last, session = self._need_last(), self._need_session()
@@ -872,16 +898,50 @@ class Server:
 
     def m_sequences_update(self, p):
         self._sequence_entry(p)
+        fields = {"name": self._sequence_name_param(p["name"])} if "name" in p else {}
         setting = p.get("captions")
-        if isinstance(setting, dict) and setting.get("style") not in captions.STYLES:
-            raise RpcError(INVALID_PARAMS, f"Unknown caption look “{setting.get('style')}”. Choose punch, boxed or clean.")
-        if isinstance(setting, dict) and type(setting.get("on")) is not bool:
-            raise RpcError(INVALID_PARAMS, "captions.on must be true or false.")
+        if "captions" in p:
+            if not isinstance(setting, dict) or set(setting) != {"on", "style"}:
+                raise RpcError(INVALID_PARAMS, "captions must have on and style.")
+            if setting["style"] not in captions.STYLES:
+                raise RpcError(INVALID_PARAMS, f"Unknown caption look “{setting['style']}”. Choose punch, boxed or clean.")
+            if type(setting["on"]) is not bool:
+                raise RpcError(INVALID_PARAMS, "captions.on must be true or false.")
+            fields["captions"] = setting
+        resized = self._resize_open(p) if {"width", "height"} & p.keys() else {}
         self._new_build_edit()
-        reply = self._change_entry(p, captions=setting)
+        reply = {**resized, **self._change_entry(p, **fields)}
         if p["id"] == self._sequence() and self._last is not None:
             reply["timeline"] = self.m_timeline_get({})
         return reply
+
+    def _resize_open(self, p):
+        size = p.get("width"), p.get("height")
+        if p["id"] != self._sequence():
+            if any(row["id"] == p["id"] and (row["width"], row["height"]) == size for row in self._sequence_list()):
+                return {}
+            raise RpcError(INVALID_EDIT, "Open the sequence to change its size.")
+        if self._keeps_size(self._need_last(), size):
+            return self._edit_result()
+        self._refuse_while_job(self._SEQUENCE_SAFE_JOBS)
+        return self.m_edits_apply({"kind": "resize", **{key: p[key] for key in ("width", "height", "expected_revision") if key in p}})
+
+    def _resize_op(self, last, size):
+        from .tracks import scale_positions, validate_layout
+        if self._is_tall():
+            raise RpcError(INVALID_EDIT, "Only the name can change in a tall tutorial sequence.")
+        if problem := sequences.size_problem(*size, self._has("talking_head")):
+            raise RpcError(INVALID_PARAMS, problem)
+        old, layout = self._size(last), self._track_layout(last)
+        clips = [clip for clip in layout["clips"] if clip["kind"] == "video"]
+        for clip in scale_positions(sorted(clips, key=lambda clip: clip["start_frame"]), old, size):
+            try:
+                validate_layout({**layout, "clips": [clip]}, last.assets, TIMEBASE, last.media.values(), size)
+            except ValueError as exc:
+                seconds = clip["start_frame"] // TIMEBASE
+                raise RpcError(INVALID_EDIT, f"“{last.assets[clip['asset_id']].filename}” at {seconds // 60}:{seconds % 60:02d} "
+                                             "is scaled too much for this size. Make it smaller first.") from exc
+        return {"kind": "resize", "from": list(old), "width": size[0], "height": size[1]}
 
     def m_sequences_delete(self, p):
         session = self._need_session()
@@ -1031,11 +1091,22 @@ class Server:
         if retell is not None and not isinstance(retell, dict):
             raise RpcError(INVALID_PARAMS, "retell must be an object with a provider and a model")
         retold = Path(project) / RETOLD_MD
-        lost_script = (not script and inputs and history.active and not history.source_generation
+        lost_script = (not script and inputs and not only_resizes(history.active) and not history.source_generation
                        and first_cut_had_script(project))
         if lost_script and not ((Path(project) / AUTOSCRIPT_MD).exists() or _provenance_path(project).exists()):
             raise RpcError(INVALID_PARAMS, "This project was cut with a script, but it is opening without one. "
                                            "Add the script again.")
+        size = p.get("size")
+        if size is not None:
+            if not isinstance(size, dict):
+                raise RpcError(INVALID_PARAMS, sequences.SIZE_RULE)
+            try:
+                tutorial = "talking_head" in template.load(project)["files"]
+            except ValueError as exc:
+                raise HistoryError(str(exc)) from exc
+            size = size.get("width"), size.get("height")
+            if problem := sequences.size_problem(*size, tutorial):
+                raise RpcError(INVALID_PARAMS, problem)
         missing = [x for x in inputs if not Path(x).exists()]
         if missing:
             count = "1 take was" if len(missing) == 1 else f"{len(missing)} takes were"
@@ -1064,6 +1135,8 @@ class Server:
         except (ValueError, OSError) as exc:
             raise HistoryError(str(exc)) from exc
         save_history(project, history, history.revision, sequence)
+        if size and sequence == MAIN and not history.ops:
+            sequences.store_main_size(project, size)
         self._cancel_waveforms()
         self._cancel_chat()
         self._close_graphics()
@@ -1153,7 +1226,7 @@ class Server:
         else:
             if getattr(s, "retell", None) is not None:
                 retold = Path(s.project) / RETOLD_MD
-                if retold.exists() and (saved_segments(s.project) or s.history.active):
+                if retold.exists() and (saved_segments(s.project) or not only_resizes(s.history.active)):
                     s.script = str(retold)
                 else:
                     from .source import _prepare_in_process
@@ -1193,7 +1266,7 @@ class Server:
                           sections=sections,
                           retain_orphaned_media=True, attempts=getattr(st, "attempts", []),
                           trim_context=getattr(st, "ctx", None), graphics=load_facts(s.project) if first else None,
-                          sequence=self._sequence(), frame_size=self._stored_size(), template=s.template)
+                          sequence=self._sequence(), frame_size=self._start_size(history), template=s.template)
         state = self._replay_history(history, SimpleNamespace(base=base, ctx=ctx))
         applied = {entry['id'] for entry in state.log if entry['status'] == 'applied'}
         reserved = [source for op in history.active if op.get('id') in applied
@@ -1205,8 +1278,9 @@ class Server:
                            + ', '.join(sorted(state.assets[i].filename if i in state.assets else i for i in ids)))
         section_document = self._section_document()
         first_cut = first and bool(state.segments) and not history.source_generation and saved_cut_is_empty(s.project)
+        never_edited = not history.ops or only_resizes(history.ops) and (first_cut or history.next_id == len(history.ops) + 1)
         for entry in visible_media(state.media, s.bin).values():
-            if not first or section_document is not None or history.ops and not first_cut or entry.role != 'intro':
+            if not first or section_document is not None or not (first_cut or never_edited) or entry.role != 'intro':
                 continue
             placed = any(op.get('kind') == 'intro_place' and op.get('media_id') == entry.id
                          for op in history.ops)
@@ -1227,7 +1301,7 @@ class Server:
                 state = trial
                 break
         graphics = [entry.asset for entry in visible_media(ctx.initial_media, s.bin).values() if entry.role == 'motion_graphics']
-        if first and not s.history.ops and state.segments and graphics:
+        if first and never_edited and state.segments and graphics:
             from .motion_graphics import read_setup_files, scene_clips
             scenes = read_setup_files(asset.path for asset in graphics)
             clips = scene_clips(scenes, {asset.path: asset for asset in graphics}, history.next_id, TIMEBASE,
@@ -1242,7 +1316,7 @@ class Server:
                 state = trial
         if history is not s.history:
             history = replace(history, revision=s.history.revision + 1)
-        kept_size = self._adopt_size(base, ctx, state, history, True)
+        kept_size, state = self._adopt_size(base, ctx, state, history, True)
         segments, edit_log, assets = state.segments, state.log, state.assets
         st.corrected = corrected_stream(ctx, state.corrections)
         audit_post_edit(segments, st.spoken_by_asset, span_by_id, ctx.tokens)
@@ -1259,7 +1333,7 @@ class Server:
         last = SimpleNamespace(st=st, base=base, ctx=ctx, segments=segments,
                                      span_by_id=span_by_id, mfa_stats=mfa_stats,
                                      forces=forces, summary=summary, edit_log=edit_log,
-                                     pacing=pacing_suggestions, assets=assets,
+                                     pacing=pacing_suggestions, assets=assets, frame_size=state.resized or ctx.frame_size,
                                      corrections=state.corrections, constraints=state.constraints,
                                      media=state.media, overlays=state.overlays, layout=state.layout,
                                      checkpoint=(history, state.checkpoint), behind=state.behind,
@@ -1306,7 +1380,7 @@ class Server:
             return self._align()
         if len(load_sequences(s.project)) > 1:
             raise RpcError(INVALID_EDIT, "The AI edit cannot start once this project has more than one sequence.")
-        if s.history.ops:
+        if not only_resizes(s.history.ops):
             raise RpcError(INVALID_EDIT, "Start raw AI editing in a new project to preserve this edit history")
         model = s.model if self._engine == LOCAL_ENGINE or s.model != TURBO else None
         generation = prepare_sources(s.inputs, s.project, self._engine, model,
@@ -1924,11 +1998,12 @@ class Server:
         last = self._last
         if state is None:
             state = self._replay_history(self._session.history)
-        last.ctx.frame_size = self._stored_size()
-        kept_size = self._adopt_size(last.base, last.ctx, state, self._session.history,
-                                     bool(_video_clips(getattr(last, 'layout', None))))
+        last.ctx.frame_size = self._start_size(self._session.history)
+        kept_size, state = self._adopt_size(last.base, last.ctx, state, self._session.history,
+                                            bool(_video_clips(getattr(last, 'layout', None))))
         if kept_size is not None:
             sequences.store_main_size(self._session.project, *kept_size)
+        last.frame_size = state.resized or last.ctx.frame_size
         last.checkpoint = (self._session.history, state.checkpoint)
         last.behind = state.behind
         last.transcript = None
@@ -3812,7 +3887,7 @@ class Server:
         if type(p.get('expected_revision')) is not int or p['expected_revision'] != session.history.revision:
             raise RpcError(INVALID_EDIT, 'The timeline changed. Copy the clips again.')
         try:
-            snapshot = clipboard_snapshot(self._track_layout(last), p.get('clip_ids'), last.assets)
+            snapshot = clipboard_snapshot(self._track_layout(last), p.get('clip_ids'), last.assets, self._size(last))
         except (ValueError, KeyError, TypeError) as exc:
             raise RpcError(INVALID_EDIT, str(exc)) from exc
         return {**snapshot, 'project': str(Path(session.project).resolve()),
@@ -3840,7 +3915,7 @@ class Server:
         if context is not None and context != dict(project=str(Path(s.project).resolve()), source_generation=s.history.source_generation):
             raise RpcError(INVALID_EDIT, 'The project changed. Copy the clips again.')
         if op.get('kind') == 'timeline_edit' and op.get('action') == 'paste_clips':
-            from .tracks import validate_clipboard, semantic_origin
+            from .tracks import scale_positions, validate_clipboard, semantic_origin
             snapshot = op.get('snapshot')
             try:
                 if (not isinstance(snapshot, dict) or snapshot.get('project') != str(Path(s.project).resolve())
@@ -3855,10 +3930,18 @@ class Server:
                     raise ValueError('Clipboard speech source has no transcript')
             except (ValueError, KeyError, TypeError, OverflowError) as exc:
                 raise RpcError(INVALID_EDIT, str(exc)) from exc
+            if snapshot.get('frame_size') and (self._has('talking_head') or self._size_settled(last)):
+                scaled = scale_positions(snapshot['clips'], snapshot['frame_size'], self._size(last))
+                op['snapshot'] = {**snapshot, 'clips': scaled, 'frame_size': None}
         if op.get("kind") in {"snapshot", "broll_replace", "screencast_update"}:
             raise RpcError(INVALID_EDIT, "AI replacements must be committed through a validated AI run")
         if op.get("kind") == "sequence_start":
             raise RpcError(INVALID_EDIT, "An opening step is written only when a sequence is made.")
+        if op.get('kind') == 'resize':
+            size = op.get('width'), op.get('height')
+            if self._keeps_size(last, size):
+                return self._edit_result()
+            op = self._resize_op(last, size)
         if op.get('kind') == 'put_back':
             note = next((n for n in self._script_notes() if n.get('kind') == 'extra_line' and review.note_key(n) == op.get('key')), None)
             if note is None:
@@ -4041,7 +4124,10 @@ class Server:
         self._points[sequence] = context, deepcopy(history.ops), points
 
     def _replay_history(self, history, last=None):
-        last = last or self._last
+        if last is None:
+            last = copy(self._last)
+            last.ctx = copy(last.ctx)
+            last.ctx.frame_size = self._start_size(history)
         points = self._saved_points(history, last.base, last.ctx) if self._checkpoint_eligible(history, last.ctx) else {}
         count = max((n for n in points if n <= history.cursor), default=0)
         ops = history.active[count:]
