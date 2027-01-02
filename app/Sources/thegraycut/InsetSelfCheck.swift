@@ -331,7 +331,7 @@ private func insetSelfCheck() throws {
             generator.requestedTimeToleranceBefore = .zero
             generator.requestedTimeToleranceAfter = .zero
             for seconds in [0.5, 1.5, 3.5, 4.5, 6.5, 7.5] {
-                let frame = try generator.copyCGImage(at: CMTime(seconds: seconds, preferredTimescale: 600), actualTime: nil)
+                let frame = try generator.copyCGImage(at: pictureTime(seconds), actualTime: nil)
                 try saveInsetFrame(frame, to: evidence.appendingPathComponent("preview-\(seconds).png"))
             }
         }
@@ -859,7 +859,7 @@ private func saveEffectFrames(_ url: URL, decoder: JSONDecoder) throws {
         let zooms = clip.effectPlan?.zooms.map { ($0.effectId, ($0.inEndS + $0.outStartS) / 2) } ?? []
         let highlights = clip.effectPlan?.highlights.map { ($0.effectId, ($0.startS + $0.endS) / 2) } ?? []
         for (id, seconds) in zooms + highlights {
-            let frame = try generator.copyCGImage(at: CMTime(seconds: seconds, preferredTimescale: 600), actualTime: nil)
+            let frame = try generator.copyCGImage(at: pictureTime(seconds), actualTime: nil)
             try saveInsetFrame(frame, to: url.deletingLastPathComponent().appendingPathComponent("\(clip.clipId)-\(id).png"))
         }
     }

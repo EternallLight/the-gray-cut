@@ -74,7 +74,7 @@ actor FilmstripLoader: FilmstripSource {
         mostRunningForOneFile = max(mostRunningForOneFile, running[key] ?? 0)
         defer { running[key] = running[key] == 1 ? nil : running[key, default: 1] - 1 }
         let generator = generator(path: path, key: key)
-        let time = sourceTime(CMTime(seconds: second, preferredTimescale: 600), in: generator.asset)
+        let time = sourceTime(pictureTime(second), in: generator.asset)
         return try? await generator.image(at: time).image
     }
 
